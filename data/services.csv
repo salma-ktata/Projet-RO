@@ -1,0 +1,4 @@
+service,label,revenue_per_gbps,min_ratio
+voice,Voix,520,0.95
+video,Video,210,0.5
+data,Internet,170,0.5

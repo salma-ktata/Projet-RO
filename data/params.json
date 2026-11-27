@@ -1,0 +1,12 @@
+{
+"core": {
+"name": "POP Tunis Centre",
+"lat": 36.82,
+"lon": 10.195
+},
+"budget_kdt": 4200,
+"overbooking": 1.2,
+"fibre_cost_kdt_per_km": 60,
+ "link_capacity_gbps": 10
+
+}
