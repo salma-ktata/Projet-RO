@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+
+# environnement virtuel
+.venv/
+venv/
+
+# tests
+.pytest_cache/
+
+# licence Gurobi (ne jamais la publier)
+*.lic
+
+# fichiers systeme / editeurs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
