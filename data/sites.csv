@@ -1,4 +1,4 @@
-site_id,name,lat,lon,cost_kdt,capacity_gbps,radius_km 
+site_id,name,lat,lon,cost_kdt,capacity_gbps,radius_km
 S01,Bab Bhar,36.803,10.178,371,6.0,2.6 
 S02,Belvedere,36.825,10.178,482,6.0,2.6 
 S03,El Manar II,36.845,10.16,446,6.0,2.6 
