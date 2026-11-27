@@ -17,3 +17,11 @@ venv/
 Thumbs.db
 .vscode/
 .idea/
+# sauvegardes automatiques des donnees (bouton "Sauvegarder dans data/")
+data/backup/
+
+# resultats generes par run_cli.py
+results/
+
+# secrets Streamlit (si un jour il y en a)
+.streamlit/secrets.toml

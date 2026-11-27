@@ -1,110 +1,77 @@
-"""M1 : choix des sites d'antennes (PLNE), sans interface.
-
-Une zone critique doit obligatoirement etre couverte.
-Les autres zones sont couvertes si le budget le permet, avec un poids
-population (x critical_weight pour les zones critiques).
-"""
+"""MODULE 1 (PLNE) - Choix des sites d'antennes 5G.
+Quels sites ouvrir, avec un budget limite, pour couvrir le plus d'habitants ?"""
 import math
-import time
 
 import gurobipy as gp
 from gurobipy import GRB
 
 
-def haversine_km(lat1, lon1, lat2, lon2):
-    r = 6371.0
+def distance_km(lat1, lon1, lat2, lon2):
+    """Distance a vol d'oiseau (formule de haversine)."""
     p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp = p2 - p1
-    dl = math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * r * math.asin(math.sqrt(a))
+    a = (math.sin((p2 - p1) / 2) ** 2
+         + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2)
+    return 2 * 6371 * math.asin(math.sqrt(a))
 
 
-def coverage(data, sites_ok):
-    """{zone_id: [site_id, ...]} pour les sites autorises."""
-    cov = {}
-    for _, z in data.zones.iterrows():
-        cov[z.zone_id] = [
-            s.site_id
-            for _, s in data.sites.iterrows()
-            if s.site_id in sites_ok and haversine_km(z.lat, z.lon, s.lat, s.lon) <= s.radius_km
-        ]
-    return cov
-
-
-def solve_m1(data, closed_sites=(), budget_mult=1.0, critical_weight=3.0, time_limit=60):
-    t0 = time.time()
-    budget = data.params["budget_kdt"] * budget_mult
-    sites = data.sites.set_index("site_id")
+def solve_m1(data, demand_mult=1.0, budget_mult=1.0, closed_sites=()):
     zones = data.zones.set_index("zone_id")
-    sites_ok = [s for s in sites.index if s not in set(closed_sites)]
-    cov = coverage(data, sites_ok)
+    sites = data.sites.set_index("site_id")
+    I, J = list(zones.index), list(sites.index)
 
-    model = gp.Model("M1_sites")
-    model.Params.OutputFlag = 0
-    model.Params.TimeLimit = time_limit
+    # parametres
+    # milliers d'habitants
+    pop = zones.population_k
+    demand = (zones.dem_voice + zones.dem_video +
+              zones.dem_data) / 1000 * demand_mult  # Gbps
+    budget = data.params["budget_kdt"] * budget_mult
+    overbooking = data.params["overbooking"]
+    # paires (zone, site) possibles : la zone est dans le rayon du site
+    pairs = [(i, j) for i in I for j in J
+             if distance_km(zones.lat[i], zones.lon[i], sites.lat[j], sites.lon[j]) <= sites.radius_km[j]]
 
-    x = model.addVars(sites_ok, vtype=GRB.BINARY, name="x")
-    y = model.addVars(zones.index, vtype=GRB.BINARY, name="y")
+    m = gp.Model("M1")
+    m.Params.OutputFlag = 0
+    # 1 si le site j est ouvert
+    y = m.addVars(J, vtype=GRB.BINARY, name="y")
+    # 1 si la zone i est servie par j
+    x = m.addVars(pairs, vtype=GRB.BINARY, name="x")
 
-    for z, sz in cov.items():
-        if sz:
-            model.addConstr(y[z] <= gp.quicksum(x[s] for s in sz), name=f"cov_{z}")
-        else:
-            model.addConstr(y[z] == 0, name=f"cov_{z}")
-        if zones.loc[z, "critical"] == 1:
-            model.addConstr(y[z] == 1, name=f"crit_{z}")
+    # objectif : population couverte (petite penalite de cout pour departager)
+    m.setObjective(gp.quicksum(pop[i] * x[i, j] for i, j in pairs)
+                   - 0.01 * gp.quicksum(sites.cost_kdt[j] * y[j] for j in J), GRB.MAXIMIZE)
 
-    model.addConstr(
-        gp.quicksum(sites.loc[s, "cost_kdt"] * x[s] for s in sites_ok) <= budget,
-        name="budget",
-    )
+    # (1) budget
+    m.addConstr(gp.quicksum(sites.cost_kdt[j] * y[j]
+                for j in J) <= budget, "budget")
+    # (2) une zone est servie par au plus un site
+    m.addConstrs((x.sum(i, "*") <= 1 for i in I), "un_site")
+    # (3) on ne peut etre servi que par un site ouvert
+    m.addConstrs((x[i, j] <= y[j] for i, j in pairs), "site_ouvert")
+    # (4) capacite radio du site (avec taux de surreservation)
+    m.addConstrs((gp.quicksum(demand[i] * x[i, jj] for i, jj in pairs if jj == j)
+                  <= overbooking * sites.capacity_gbps[j] * y[j] for j in J), "capacite")
+    # (5) les zones critiques (hopital, aeroport...) doivent etre couvertes
+    m.addConstrs(
+        (x.sum(i, "*") == 1 for i in I if zones.critical[i] == 1), "critique")
+    # scenario : sites en panne
+    for j in closed_sites:
+        y[j].UB = 0
 
-    model.setObjective(
-        gp.quicksum(
-            zones.loc[z, "population_k"] * (critical_weight if zones.loc[z, "critical"] == 1 else 1)
-            * y[z]
-            for z in zones.index
-        ),
-        GRB.MAXIMIZE,
-    )
-    model.optimize()
-    elapsed = time.time() - t0
-    size = {"vars": model.NumVars, "constrs": model.NumConstrs}
+    m.optimize()
+    if m.Status != GRB.OPTIMAL:
+        return {"ok": False, "message": "M1 infaisable : une zone critique ne peut plus etre couverte "
+                                        "(budget trop faible ou site indispensable en panne)."}
 
-    if model.Status == GRB.INFEASIBLE or model.SolCount == 0:
-        return {
-            "ok": False,
-            "message": "M1 infaisable : une zone critique ne peut pas etre couverte "
-                       "avec les sites et le budget disponibles.",
-            "size": size, "time": elapsed,
-        }
-
-    opened = [s for s in sites_ok if x[s].X > 0.5]
-    covered = [z for z in zones.index if y[z].X > 0.5]
-    assign = {}
-    for z in covered:
-        cands = [s for s in cov[z] if s in opened]
-        if cands:
-            assign[z] = min(cands, key=lambda s: haversine_km(
-                zones.loc[z, "lat"], zones.loc[z, "lon"], sites.loc[s, "lat"], sites.loc[s, "lon"]))
-
-    load = {s: 0.0 for s in opened}
-    for z, s in assign.items():
-        load[s] += float(zones.loc[z, ["dem_voice", "dem_video", "dem_data"]].sum()) / 1000.0
-
-    total_pop = float(zones.population_k.sum())
-    covered_pop = float(sum(zones.loc[z, "population_k"] for z in assign))
+    opened = [j for j in J if y[j].X > 0.5]
+    assign = {i: j for i, j in pairs if x[i, j].X > 0.5}
+    load = {j: sum(demand[i] for i in assign if assign[i] == j)
+            for j in opened}
+    covered = sum(pop[i] for i in assign)
     return {
-        "ok": True,
-        "opened": opened,
-        "assign": assign,
-        "load": load,
-        "cost": float(sum(sites.loc[s, "cost_kdt"] for s in opened)),
-        "budget": budget,
-        "covered_pop": covered_pop,
-        "coverage_pct": 100.0 * covered_pop / total_pop,
-        "uncovered": [z for z in zones.index if z not in assign],
-        "size": size,
-        "time": elapsed,
+        "ok": True, "opened": opened, "assign": assign, "load": load,
+        "cost": sum(sites.cost_kdt[j] for j in opened),
+        "covered_pop": covered, "coverage_pct": 100 * covered / pop.sum(),
+        "uncovered": [i for i in I if i not in assign],
+        "size": (m.NumVars, m.NumConstrs), "time": m.Runtime,
     }

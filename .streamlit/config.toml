@@ -1,0 +1,38 @@
+# Theme NetPlan 5G Tunis : memes couleurs que core/theme.py
+
+[theme]
+base = "light"
+primaryColor = "#0B6670"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EDF2F3"
+textColor = "#1B232C"
+linkColor = "#0B6670"
+linkUnderline = false
+borderColor = "#D3D9E0"
+showWidgetBorder = true
+dataframeBorderColor = "#D3D9E0"
+dataframeHeaderBackgroundColor = "#EDF2F3"
+dataframeHeaderTextColor = "#1B232C"
+font = "Inter, 'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif"
+headingFont = "Inter, 'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif"
+headingFontWeights = [700, 700, 700, 600, 600, 600]
+headingFontSizes = ["2rem", "1.4rem", "1.15rem", "1rem", "0.95rem", "0.9rem"]
+baseFontSize = 15
+baseRadius = "4px"
+buttonRadius = "4px"
+showSidebarBorder = true
+# couleurs des messages : rouge = erreur, ocre = avertissement, reste neutre
+redColor = "#B42318"
+orangeColor = "#B7791F"
+yellowColor = "#B7791F"
+greenColor = "#0B6670"
+blueColor = "#2F62A8"
+grayColor = "#8E99A6"
+chartCategoricalColors = ["#0B6670", "#2F62A8", "#6E4C9E", "#8E99A6", "#B7791F"]
+
+[theme.sidebar]
+backgroundColor = "#EDF2F3"
+secondaryBackgroundColor = "#FFFFFF"
+
+[client]
+toolbarMode = "minimal"
