@@ -1,4 +1,4 @@
-"""Interface Streamlit - NetPlan 5G Tunis (version 3 modules).
+"""Interface Streamlit - NetPlan 5G Tunis (4 modules : M1 -> M2 -> M4 -> M3).
 Lancement : streamlit run app.py
 """
 
@@ -14,7 +14,8 @@ from core import charts
 from core import theme as th
 from core.data import (Data, TABLES, check, load_excel, load_folder, load_json,
                        save_folder, to_excel)
-from core.pipeline import PRESETS, Scenario, kpis, result_tables, run
+from core.m4_resilience import protection_curve
+from core.pipeline import PRESETS, PROTECTION, Scenario, kpis, result_tables, run
 from core.theme import num, pct
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -32,6 +33,8 @@ if "data" not in ss:
     ss.result_scenario = None
     ss.comparison = None      # tableau des KPI (page Comparer)
     ss.comparison_data = None
+    ss.m4_curve = None        # courbe cout / protection de M4 ...
+    ss.m4_curve_for = None    # ... et le calcul auquel elle se rapporte
     ss.version = 0            # change -> les editeurs de tables repartent des donnees
 
 
@@ -43,11 +46,16 @@ KPI_LABELS = {
     "Couverture (%)": ("Couverture", 1, "%"),
     "Cout sites (kDT)": ("Coût des sites", 0, "kDT"),
     "Cout fibre (kDT)": ("Coût de la fibre", 0, "kDT"),
+    "Cout secours (kDT)": ("Coût des liens de secours", 0, "kDT"),
     "Investissement total (kDT)": ("Investissement total", 0, "kDT"),
     "Fibre (km)": ("Fibre construite", 1, "km"),
     "Distance max coeur-site (km)": ("Distance max coeur → site", 1, "km"),
+    "Liens de secours": ("Liens de secours", 0, ""),
+    "Pire coupure (%)": ("Trafic après la pire coupure", 1, "%"),
     "Revenu / jour (DT)": ("Revenu par jour", 0, "DT"),
     "Trafic servi (%)": ("Trafic servi", 1, "%"),
+    "Coupures tenues par M3 (%)": ("Coupures où M3 reste faisable", 0, "%"),
+    "Revenu pire coupure (DT)": ("Revenu après la pire coupure", 0, "DT"),
 }
 SCENARIO_LABELS = {"Reference": "Référence"}
 
@@ -97,8 +105,9 @@ st.html(f"""<style>
 h1 {{ letter-spacing: -0.015em; }}
 .np-sub {{ color: {th.TEXT_2}; font-size: 16px; margin: -0.5rem 0 1.3rem; }}
 /* cartes KPI : une couleur par module */
-.np-kpis {{ display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px;
+.np-kpis {{ display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px;
             margin: 0.3rem 0 0.5rem; }}
+@media (max-width: 1700px) {{ .np-kpis {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }} }}
 .np-kpi {{ border: 1px solid {th.BORDER}; border-left: 4px solid var(--c); border-radius: 4px;
            padding: 11px 15px 12px; background: {th.BG}; }}
 .np-kpi .l {{ display: flex; justify-content: space-between; align-items: baseline;
@@ -216,8 +225,9 @@ def page_accueil():
         f"Les antennes peuvent être installées sur **{len(data.sites)} sites candidats**, "
         f"avec un budget de {num(p['budget_kdt'], unit='kDT')}. Les sites ouverts sont reliés au "
         f"coeur de réseau ({p['core']['name']}) par fibre, parmi **{len(data.links)} liens "
-        f"possibles**. La capacité est ensuite partagée entre {len(data.services)} services "
-        f"sur {len(data.periods)} périodes de la journée.")
+        f"possibles**. Des liens de secours sont ajoutés pour que le réseau résiste à la "
+        f"coupure de n'importe quel lien fibre. La capacité est ensuite partagée entre "
+        f"{len(data.services)} services sur {len(data.periods)} périodes de la journée.")
 
     st.subheader("Enchaînement des modules")
     f, t, t2, n = th.FONT.replace("'", ""), th.TEXT, th.TEXT_2, th.TEXT_2
@@ -235,9 +245,11 @@ def page_accueil():
     {node("D", "Données", "CSV, Excel<br/>JSON", th.NEUTRAL, th.BG_2)}
     {node("M1", "M1<br/>Sites 5G", "PLNE", c["m1"], tint["m1"])}
     {node("M2", "M2<br/>Réseau fibre", "PLM + Dijkstra", c["m2"], tint["m2"])}
+    {node("M4", "M4<br/>Sécurisation", "PLM + PL", c["m4"], tint["m4"])}
     {node("M3", "M3<br/>Bande passante", "PL", c["m3"], tint["m3"])}
     D -> M1; M1 -> M2 [label="sites ouverts\\net leur charge"];
-    M2 -> M3 [label="liens\nconstruits"]; M1 -> M3 [label="zones de\nchaque site"]; }}""",
+    M2 -> M4 [label="liens\nconstruits"]; M4 -> M3 [label="réseau\nsécurisé"];
+    M1 -> M3 [label="zones de\nchaque site"]; }}""",
                       width="stretch")
 
     rows = [
@@ -247,6 +259,9 @@ def page_accueil():
          "de réseau au moindre coût ?", "PLM + Dijkstra", "liens construits, trafic, distances"),
         ("M3", "Bande passante", "Quel débit servir par service et par période pour "
          "maximiser le revenu ?", "PL", "débit servi, sites saturés (valeurs duales)"),
+        ("M4", "Sécurisation", "Quels liens de secours ajouter, au moindre coût, pour que le "
+         "réseau résiste à la coupure de n'importe quel lien ? (entre M2 et M3)", "PLM + PL",
+         "liens de secours, trafic après chaque coupure, M3 relancé après chaque coupure"),
     ]
     st.html('<table class="np-table"><tr><th>Module</th><th>Question</th><th>Modèle</th>'
             "<th>Résultat</th></tr>" + "".join(
@@ -400,13 +415,17 @@ def failure_hint(res, sc, data):
         return ("M2 n'a pas de solution : avec " + cap + " par lien, le réseau fibre ne peut pas "
                 "acheminer le trafic des sites ouverts. Pour corriger : augmentez la capacité "
                 "d'un lien (Données, onglet Paramètres) ou réduisez la demande.")
+    if not res["m4"]["ok"]:
+        return (res["m4"]["message"] + " Pour corriger : choisissez une protection moins "
+                "exigeante (QoS minimale de M3 ou zones critiques seules), augmentez la capacité "
+                "d'un lien (Données, onglet Paramètres) ou réduisez la demande.")
     return ("M3 n'a pas de solution : la part minimale de chaque service ne peut pas être servie "
             "avec les capacités disponibles. Pour corriger : réduisez la demande, baissez "
             "min_ratio des services (Données, onglet Demande) ou augmentez la capacité d'un lien.")
 
 
 def kpi_cards(res, data):
-    m1, m2, m3 = (res.get(k, {}) for k in ("m1", "m2", "m3"))
+    m1, m2, m4, m3 = (res.get(k, {}) for k in ("m1", "m2", "m4", "m3"))
     cards = []
 
     def card(module, label, value, unit, sub, warn=False):
@@ -429,10 +448,31 @@ def kpi_cards(res, data):
         card("m1", "Couverture", None, "", "")
         card("m1", "Sites ouverts", None, "", "")
     if m1.get("ok") and m2.get("ok"):
-        card("m2", "Investissement", num(m1["cost"] + m2["cost"]), "kDT",
-             f"sites {num(m1['cost'])} · fibre {num(m2['cost'])} kDT")
+        if m4.get("ok"):
+            card("m2", "Investissement", num(m1["cost"] + m2["cost"] + m4["cost"]), "kDT",
+                 f"sites {num(m1['cost'])} · fibre {num(m2['cost'])} · "
+                 f"secours {num(m4['cost'])} kDT")
+        else:
+            card("m2", "Investissement", num(m1["cost"] + m2["cost"]), "kDT",
+                 f"sites {num(m1['cost'])} · fibre {num(m2['cost'])} kDT · secours non calculé",
+                 warn=True)
     else:
         card("m2", "Investissement", None, "", "")
+    cuts = res.get("m3_cuts", [])
+    if m4.get("ok") and cuts:
+        held = sum(c["ok"] for c in cuts)
+        if m4["skipped"]:
+            sub = "M4 désactivé : chaque coupure isole des sites"
+        else:
+            sub = (f"pire coupure : {num(m4['worst_before'])} → {num(m4['worst_after'])} % "
+                   "du trafic")
+        card("m4", "Coupures supportées", f"{held}/{len(cuts)}", "", sub,
+             warn=held < len(cuts))
+    elif m4.get("ok"):
+        card("m4", "Pire coupure", num(m4["worst_after"]), "%",
+             f"sans M4 : {num(m4['worst_before'])} % du trafic")
+    else:
+        card("m4", "Coupures supportées", None, "", "")
     if m3.get("ok"):
         n_sat = len(m3["saturated"])
         card("m3", "Revenu par jour", num(m3["revenue"]), "DT",
@@ -448,15 +488,19 @@ def kpi_cards(res, data):
 
 def solve_status(res):
     parts = [f'<b>{res["name"]}</b>']
+    order = ("m1", "m2", "m4", "m3")
     if res["error"]:
-        failed = next(k for k in ("m1", "m2", "m3") if not res.get(k, {}).get("ok", True))
+        failed = next(k for k in order if not res.get(k, {}).get("ok", True))
         parts.append(f'<span class="err">infaisable ({failed.upper()})</span>')
+    elif not res.get("m4", {}).get("optimal", True):
+        parts.append(f'<span class="err">M4 non prouvé optimal (écart '
+                     f'{pct(100 * res["m4"]["gap"], 1)})</span>')
     else:
         parts.append('<span class="ok">solution optimale</span>')
-    times = [f"{k.upper()} {th.seconds(res[k]['time'])}" for k in ("m1", "m2", "m3")
+    times = [f"{k.upper()} {th.seconds(res[k]['time'])}" for k in order
              if res.get(k, {}).get("ok")]
     if times:
-        parts.append("résolu en " + th.seconds(sum(res[k]["time"] for k in ("m1", "m2", "m3")
+        parts.append("résolu en " + th.seconds(sum(res[k]["time"] for k in order
                                                    if res.get(k, {}).get("ok")))
                      + " (" + ", ".join(times) + ")")
     if res.get("wall"):
@@ -464,9 +508,100 @@ def solve_status(res):
     st.html(f'<div class="np-status">{" · ".join(parts)}</div>')
 
 
+def m4_tab(data, res, sc, tables):
+    """Onglet M4 : liens de secours, effet de chaque coupure, courbe cout / protection."""
+    m1, m2, m4 = res["m1"], res["m2"], res["m4"]
+    cuts = res.get("m3_cuts", [])
+    held = sum(c["ok"] for c in cuts)
+    if m4["skipped"]:
+        st.html('<div class="np-note">M4 est désactivé pour ce scénario (protection : aucune). '
+                "Diagnostic du réseau de M2 seul : c'est un arbre, donc chaque coupure isole des "
+                "sites et M3 n'est plus faisable.</div>")
+    else:
+        extra = 100 * m4["cost"] / m2["cost"] if m2["cost"] else 0.0
+        st.markdown(f"**{len(m4['added'])} liens de secours** · {num(m4['km'], 1, 'km')} de "
+                    f"fibre · coût {num(m4['cost'], unit='kDT')} (+{pct(extra, 0)} du coût de "
+                    f"la fibre de M2) · protection : {PROTECTION[sc.protection][0]}")
+        text = [f"Après la coupure de n'importe quel lien, chaque site reçoit au moins son trafic "
+                f"garanti ({num(sum(m4['required'].values()), 1, 'Gbps')} au total, zones "
+                f"critiques à 100 %)."]
+        if cuts:
+            text.append(f"M3 reste faisable après {held} coupures sur {len(cuts)}.")
+        if m4["verified"]:
+            text.append("Garantie vérifiée indépendamment par l'algorithme d'Edmonds-Karp "
+                        "(sans Gurobi).")
+        st.caption(" ".join(text))
+    plot(charts.cut_chart(m4))
+
+    if not m4["skipped"]:
+        left, right = st.columns([2, 3], gap="large")
+        with left:
+            st.markdown("**Liens de secours**")
+            if m4["added"]:
+                st.dataframe(tables["M4_secours"].rename(columns={
+                    "lien": "Lien", "de": "De", "vers": "Vers", "longueur (km)": "Longueur (km)",
+                    "cout (kDT)": "Coût (kDT)"}), hide_index=True, width="stretch",
+                    column_config={"Longueur (km)": st.column_config.NumberColumn(
+                        format="localized"), "Coût (kDT)": st.column_config.NumberColumn(
+                        format="localized")})
+            else:
+                st.caption("Aucun lien de secours nécessaire : le réseau de M2 garantit déjà "
+                           "le trafic après chaque coupure.")
+        with right:
+            st.markdown("**Trafic garanti par site** · après n'importe quelle coupure")
+            zones = data.zones.set_index("zone_id")
+            rows = [{"Site": j, "Pointe (Gbps)": round(m1["load"][j], 2),
+                     "Garanti (Gbps)": round(m4["required"][j], 2),
+                     "Part garantie": round(100 * m4["required"][j] / m1["load"][j])
+                     if m1["load"][j] else 0,
+                     "Zones critiques": ", ".join(i for i, jj in m1["assign"].items()
+                                                  if jj == j and zones.critical[i] == 1)}
+                    for j in m1["opened"]]
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
+                "Pointe (Gbps)": st.column_config.NumberColumn(format="localized"),
+                "Garanti (Gbps)": st.column_config.NumberColumn(format="localized"),
+                "Part garantie": st.column_config.ProgressColumn(format="%d %%", min_value=0,
+                                                                 max_value=100)})
+
+    st.markdown("**Effet de chaque coupure** · trafic acheminable en % de la demande de pointe")
+    table = tables["M4_coupures"].rename(columns={
+        "lien coupe": "Lien coupé", "de": "De", "vers": "Vers",
+        "sites isoles sans M4": "Sites isolés sans M4",
+        "zones critiques sans service (sans M4)": "Zones critiques sans service",
+        "trafic acheminable sans M4 (%)": "Trafic sans M4 (%)",
+        "trafic acheminable avec M4 (%)": "Trafic avec M4 (%)",
+        "M3 faisable apres coupure": "M3 faisable", "revenu M3 apres coupure (DT)": "Revenu M3 (DT)"})
+    if m4["skipped"]:
+        table = table.drop(columns="Trafic avec M4 (%)").rename(
+            columns={"Sites isolés sans M4": "Sites isolés", "Trafic sans M4 (%)": "Trafic (%)"})
+    st.dataframe(table, hide_index=True, width="stretch", height="content",
+                 column_config={
+                     c: st.column_config.NumberColumn(format="localized")
+                     for c in ("Trafic sans M4 (%)", "Trafic avec M4 (%)", "Trafic (%)",
+                               "Revenu M3 (DT)") if c in table.columns})
+    st.caption("La coupure d'un lien de secours laisse intact le réseau de M2, qui achemine déjà "
+               "tout le trafic : seules les coupures des liens de M2 sont listées.")
+
+    with st.expander("Courbe coût / niveau de protection"):
+        st.caption("Coût minimal des liens de secours selon la part du trafic non critique "
+                   "garantie après une coupure (zones critiques toujours à 100 %). Chaque point "
+                   "est une résolution de M4 sur ce scénario.")
+        if st.button("Tracer la courbe"):
+            with st.spinner("Résolution de M4 pour 22 niveaux de protection…"):
+                ss.m4_curve = protection_curve(data, m1, m2, fibre_cost_mult=sc.fibre_cost_mult,
+                                               demand_mult=sc.demand_mult)
+                ss.m4_curve_for = res
+        if ss.m4_curve is not None and ss.m4_curve_for is res:
+            plot(charts.curve_chart(ss.m4_curve))
+            failed = [r for r in ss.m4_curve if not r["ok"]]
+            if failed:
+                st.caption("Sans solution pour : " + ", ".join(
+                    pct(r["share"], 0) for r in failed) + f". {failed[0]['message']}")
+
+
 def page_optimisation():
     data = ss.data
-    page_header("Optimisation", "Choisissez un scénario puis lancez M1 → M2 → M3. "
+    page_header("Optimisation", "Choisissez un scénario puis lancez M1 → M2 → M4 → M3. "
                 "Chaque module utilise les résultats du précédent.")
 
     steps = [round(0.5 + 0.1 * i, 1) for i in range(16)]
@@ -484,11 +619,17 @@ def page_optimisation():
             ss.w_closed = [s for s in ss.w_closed if s in site_ids]
         elif "keep_closed" in ss:
             ss.keep_closed = [s for s in ss.keep_closed if s in site_ids]
-        c2 = st.columns([3, 1], gap="medium", vertical_alignment="bottom")
+        c2 = st.columns([1.6, 1.4, 1], gap="medium", vertical_alignment="bottom")
         c2[0].multiselect("Sites en panne", site_ids, key=kept("closed", []),
                           placeholder="Aucun : tous les sites sont disponibles")
-        go = c2[1].button("Lancer M1 → M2 → M3", type="primary", width="stretch")
-        for k in ("name", "demand", "budget", "fibre", "closed"):
+        c2[1].selectbox("Protection contre les coupures (M4)", list(PROTECTION),
+                        format_func=lambda k: PROTECTION[k][0], key=kept("protection", "qos"),
+                        help="Trafic garanti sur chaque site après la coupure de n'importe quel "
+                             "lien fibre. Les zones critiques sont toujours garanties à 100 %. "
+                             "QoS minimale de M3 : la part minimale de chaque service (M3 reste "
+                             "faisable après toute coupure).")
+        go = c2[2].button("Lancer M1 → M2 → M4 → M3", type="primary", width="stretch")
+        for k in ("name", "demand", "budget", "fibre", "closed", "protection"):
             keep(k)
         p = data.params
         st.caption(
@@ -499,8 +640,8 @@ def page_optimisation():
 
     if go:
         sc = Scenario(ss.w_name.strip() or "Mon scénario", ss.w_demand, ss.w_budget,
-                      ss.w_fibre, list(ss.w_closed))
-        with st.spinner("Résolution de M1, M2 puis M3…"):
+                      ss.w_fibre, list(ss.w_closed), protection=ss.w_protection)
+        with st.spinner("Résolution de M1, M2, M4 puis M3…"):
             t0 = time.perf_counter()
             res = run(data, sc)
             res["wall"] = time.perf_counter() - t0
@@ -520,9 +661,9 @@ def page_optimisation():
     solve_status(res)
 
     tables = result_tables(rd, res)
-    m1, m2, m3 = (res.get(k, {}) for k in ("m1", "m2", "m3"))
-    tab_map, tab1, tab2, tab3 = st.tabs(["Carte", "M1 · Sites", "M2 · Fibre",
-                                         "M3 · Bande passante"])
+    m1, m2, m4, m3 = (res.get(k, {}) for k in ("m1", "m2", "m4", "m3"))
+    tab_map, tab1, tab2, tab4, tab3 = st.tabs(["Carte", "M1 · Sites", "M2 · Fibre",
+                                               "M4 · Sécurisation", "M3 · Bande passante"])
     with tab_map:
         show_map(charts.network_map(rd, res, sc.closed_sites), "map_result", 560)
 
@@ -570,10 +711,19 @@ def page_optimisation():
             with right:
                 plot(charts.distance_chart(m2))
 
+    with tab4:
+        if not m4.get("ok"):
+            st.caption("M4 n'a pas été résolu pour ce scénario.")
+        else:
+            m4_tab(rd, res, sc, tables)
+
     with tab3:
         if not m3.get("ok"):
             st.caption("M3 n'a pas été résolu pour ce scénario.")
         else:
+            if m4.get("added"):
+                st.caption(f"M3 partage la bande passante sur le réseau sécurisé (liens de M2 + "
+                           f"{len(m4['added'])} liens de secours de M4).")
             plot(charts.bandwidth_chart(m3))
             plot(charts.duals_chart(m3))
             st.caption("Une case colorée signale un site saturé à cette période : c'est le "
@@ -591,7 +741,7 @@ def page_optimisation():
 
 def page_comparer():
     data = ss.data
-    page_header("Comparer des scénarios", "Chaque scénario relance M1 → M2 → M3 sur les "
+    page_header("Comparer des scénarios", "Chaque scénario relance M1 → M2 → M4 → M3 sur les "
                 "données de la session.")
     names = [s.name for s in PRESETS]
     with st.container(border=True):
@@ -653,9 +803,9 @@ def page_comparer():
                                                      "font-weight": "600"}))
 
     st.markdown(f"**Indicateurs par scénario** · colonne surlignée : {ref_col}")
-    st.dataframe(style(values), width="stretch")
+    st.dataframe(style(values), width="stretch", height="content")
     st.markdown(f"**Écart par rapport à {ref_col}** · en valeur et en pourcentage")
-    st.dataframe(style(deltas), width="stretch")
+    st.dataframe(style(deltas), width="stretch", height="content")
 
     st.write("")
     left, _ = st.columns([1, 2])

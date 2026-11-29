@@ -3,18 +3,27 @@
 Aide à la décision pour déployer un réseau 5G dans le Grand Tunis (projet RO, RT3).
 Python + Gurobi + Streamlit.
 
-Trois modèles d'optimisation reliés : la sortie de chaque module est l'entrée du suivant.
+Quatre modèles d'optimisation reliés : la sortie de chaque module est l'entrée du suivant.
 
 | Module | Question | Type |
 |---|---|---|
 | M1 `core/m1_sites.py` | Quels sites d'antennes ouvrir avec le budget pour couvrir le plus d'habitants ? | PLNE |
 | M2 `core/m2_fibre.py` | Quels liens fibre construire pour relier ces sites au coeur de réseau ? (+ Dijkstra) | PLM |
+| M4 `core/m4_resilience.py` | Quels liens de secours ajouter, au moindre coût, pour que le réseau résiste à la coupure de n'importe quel lien ? (+ PL, Edmonds-Karp) | PLM |
 | M3 `core/m3_bandwidth.py` | Quel débit servir par service et par période pour maximiser le revenu ? | PL |
 
-M1 → M2 (sites ouverts et leur charge), M2 → M3 (liens construits), M1 → M3 (zones de chaque site).
+Enchaînement M1 → M2 → M4 → M3 : M1 → M2 (sites ouverts et leur charge), M2 → M4 (réseau
+construit, un arbre), M1 → M4 (zones critiques et demande), M4 → M3 (réseau sécurisé),
+M1 → M3 (zones de chaque site). M3 est ensuite relancé après la coupure de chaque lien de M2.
 
 Résultat du scénario de référence : 10 sites ouverts, 77,6 % de la population couverte,
 13 liens fibre (74,5 km, 4 470 kDT), 36 420 DT de revenu par jour, 99,6 % du trafic servi.
+Le réseau de M2 est un arbre : chaque coupure isole des sites (l'hôpital, l'aéroport ou
+El Manar pour L01, L05, L03) et rend M3 infaisable. M4 ajoute 5 liens de secours
+(42,3 km, 2 537 kDT) : M3 reste faisable après chacune des 13 coupures, avec au moins
+33 883 DT de revenu par jour. Sécuriser seulement les zones critiques coûte 410 kDT.
+
+Modèle complet de M4 (ensembles, variables, contraintes, résultats) : `docs/M4_securisation.md`.
 
 ## Installation
 
@@ -33,20 +42,32 @@ python -m streamlit run app.py   # interface -> http://localhost:8501
 python run_cli.py                # tous les scénarios -> results/
 python -m pytest -q              # tests automatiques
 python check_m1_m2.py            # contrôle de M1 et M2 -> TOUT EST BON
+python check_m4.py               # contrôle de M4 -> TOUT EST BON
 ```
+
+M4 est le plus gros modèle (828 variables et 1 515 contraintes en référence) : il reste sous
+la limite de la licence gratuite (2 000) pour toute la plage de l'interface avec la protection
+par défaut. Avec la protection totale et une demande et un budget très élevés, un message
+indique que la licence limitée est dépassée ou que la capacité des liens est insuffisante.
 
 ## Interface
 
-- **Accueil** : description du problème et enchaînement M1 → M2 → M3.
+- **Accueil** : description du problème et enchaînement M1 → M2 → M4 → M3.
 - **Données** : import d'un classeur Excel (une feuille par table) ou d'un fichier JSON, export Excel,
   tables modifiables (demande, réseau), paramètres modifiables (budget, surréservation, coût de la fibre,
   capacité d'un lien) et aperçu du réseau sur la carte.
   - « Sauvegarder dans data/ » écrit les tables et les paramètres dans `data/` (après confirmation) ;
     les anciens fichiers sont d'abord copiés dans `data/backup/<date-heure>/`.
   - « Revenir aux données de référence » relit `data/`.
-- **Optimisation** : choix d'un scénario (demande, budget, coût de la fibre, sites en panne), indicateurs,
-  carte, et résultats de M1, M2 et M3 (graphiques, tableaux, valeurs duales). Export Excel.
-- **Comparer des scénarios** : indicateurs de plusieurs scénarios et écarts par rapport à une référence.
+- **Optimisation** : choix d'un scénario (demande, budget, coût de la fibre, sites en panne,
+  protection contre les coupures), indicateurs, carte, et résultats de M1, M2, M4 et M3
+  (graphiques, tableaux, valeurs duales). Export Excel.
+  - Protection (M4) : *QoS minimale de M3* (par défaut : zones critiques à 100 %, autres zones à
+    la part minimale de chaque service), *Trafic total*, *Zones critiques seules* ou *Aucune*.
+  - Onglet M4 : liens de secours, trafic acheminable après chaque coupure (avant / après M4),
+    M3 relancé après chaque coupure, courbe coût / niveau de protection.
+- **Comparer des scénarios** : indicateurs de plusieurs scénarios et écarts par rapport à une référence
+  (dont *Protection totale*, *Zones critiques seules* et *Sans protection*).
 
 Les données sont vérifiées à chaque import et avant chaque calcul ou sauvegarde (`check()` dans
 `core/data.py`) : colonnes, identifiants uniques, extrémités des liens existantes, valeurs positives, bornes.
@@ -71,11 +92,14 @@ core/data.py            chargement, vérification, sauvegarde, export Excel
 core/m1_sites.py        M1 (PLNE)
 core/m2_fibre.py        M2 (PLM) et Dijkstra
 core/m3_bandwidth.py    M3 (PL) et valeurs duales
-core/pipeline.py        enchaînement M1 -> M2 -> M3, scénarios, indicateurs
+core/m4_resilience.py   M4 (PLM), trafic après coupure (PL), vérification (Edmonds-Karp)
+core/pipeline.py        enchaînement M1 -> M2 -> M4 -> M3, scénarios, indicateurs
 core/charts.py          carte Folium et graphiques Plotly
 core/theme.py           couleurs et format des nombres (repris dans .streamlit/config.toml)
 assets/                 logo
-tests/                  tests pytest (modèles, vérification et sauvegarde des données)
+docs/M4_securisation.md modèle mathématique et résultats de M4
+tests/                  tests pytest (modèles dont M4, vérification et sauvegarde des données)
 check_m1_m2.py          contrôle de M1 et M2 sans interface
-run_cli.py              tous les scénarios sans interface
+check_m4.py             contrôle de M4 sans interface
+run_cli.py              tous les scénarios sans interface (+ coupures et courbe de M4)
 ```

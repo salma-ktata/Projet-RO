@@ -42,7 +42,9 @@ def solve_m2(data, m1, fibre_cost_mult=1.0):
         return {"ok": False, "message": "M2 infaisable : capacite des liens insuffisante."}
 
     built = [e for e in E if y[e].X > 0.5]
-    traffic = {e: f[ends[e]].X + f[ends[e][1], ends[e][0]].X for e in built}
+    # trafic reel = flot net |f_uv - f_vu| : M2 ne minimise que le cout, donc la solution
+    # peut contenir une circulation inutile (f_uv et f_vu > 0) qui gonfle f_uv + f_vu
+    traffic = {e: abs(f[ends[e]].X - f[ends[e][1], ends[e][0]].X) for e in built}
     dist = dijkstra([(ends[e][0], ends[e][1], links.length_km[e])
                     for e in built], "CORE")
     return {

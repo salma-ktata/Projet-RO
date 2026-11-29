@@ -71,6 +71,7 @@ def network_map(data, res=None, closed_sites=()):
     """Zones, sites et fibre sur une carte interactive (fond clair, sans cle d'API)."""
     res = res or {}
     m1, m2, m3 = res.get("m1", {}), res.get("m2", {}), res.get("m3", {})
+    m4 = res.get("m4", {}) if res.get("m4", {}).get("ok") else {}
     solved = bool(m1.get("ok"))
     core = data.params["core"]
     sites = data.sites.set_index("site_id")
@@ -107,10 +108,13 @@ def network_map(data, res=None, closed_sites=()):
                          "Zone critique" if z.critical else "", status),
         ).add_to(fmap)
 
-    # Liens fibre : candidats en pointilles, liens construits (M2) en couleur principale
+    # Liens fibre : candidats en pointilles, liens construits (M2) en couleur principale,
+    # liens de secours (M4) en bordeaux et en tirets
     built = set(m2.get("built", []))
+    added = list(m4.get("added", []))
     for link in data.links.itertuples():
-        if link.link_id in built or link.u not in pos or link.v not in pos:
+        if (link.link_id in built or link.link_id in added
+                or link.u not in pos or link.v not in pos):
             continue
         folium.PolyLine(
             [pos[link.u], pos[link.v]], color=th.NEUTRAL_LIGHT, weight=1.5,
@@ -126,6 +130,14 @@ def network_map(data, res=None, closed_sites=()):
             [pos[u], pos[v]], color=th.BLUE, weight=4, opacity=0.95,
             tooltip=_tip(f"{e} · {u} – {v}", f"{num(length[e], 1, 'km')}",
                          f"Trafic de pointe {num(m2['traffic'][e], 2, 'Gbps')}"),
+        ).add_to(fmap)
+    for e in added:
+        u, v = m4["ends"][e]
+        folium.PolyLine(
+            [pos[u], pos[v]], color=th.WINE, weight=4, opacity=0.95, dash_array="9 6",
+            tooltip=_tip(f"{e} · {u} – {v}", f"{num(length[e], 1, 'km')}",
+                         "Lien de secours (M4) : sert seulement après une coupure",
+                         f"coût {num(m4['link_cost'][e], unit='kDT')}"),
         ).add_to(fmap)
 
     # Sites : ouvert, sature (M3), non retenu, en panne
@@ -181,6 +193,8 @@ def network_map(data, res=None, closed_sites=()):
         items.append((_dot(th.BG, th.TEXT, r=3.5, dash="2 2"), "Site en panne"))
     if built:
         items.append((_line(th.BLUE), "Fibre construite"))
+    if added:
+        items.append((_line(th.WINE, 3, "5 3"), "Lien de secours (M4)"))
     items.append((_line(th.NEUTRAL_LIGHT, 1.5, "3 3"),
                   "Lien non construit" if built else "Lien fibre candidat"))
     items.append((SQUARE, "Coeur de réseau"))
@@ -263,6 +277,87 @@ def distance_chart(m2):
     fig.update_yaxes(showgrid=False)
     return _layout(fig, "M2 · Distance fibre coeur → site (Dijkstra)", "Distance (km)", "",
                    height=90 + 26 * len(dist))
+
+
+def cut_chart(m4):
+    """M4 : trafic acheminable apres la coupure de chaque lien de M2, sans puis avec les liens
+    de secours (graphique en haltere : une ligne par coupure, du pire cas au moins grave)."""
+    cuts = sorted(m4["cuts"], key=lambda c: (c["before"], c["after"]))
+    names = [f"{c['link']} · {c['u']}–{c['v']}" for c in cuts]
+    skipped = m4.get("skipped")
+    fig = go.Figure()
+    ring = dict(width=2, color=th.BG)
+    if not skipped:
+        # segment avant -> apres (gris recessif)
+        xs, ys = [], []
+        for name, c in zip(names, cuts):
+            xs += [c["before"], c["after"], None]
+            ys += [name, name, None]
+        fig.add_scatter(x=xs, y=ys, mode="lines", line=dict(color=th.NEUTRAL_LIGHT, width=2),
+                        hoverinfo="skip", showlegend=False)
+
+    def tip(c, when):
+        iso = c["isolated_" + when]
+        crit = c["critical_lost_" + when]
+        return (f"{num(c[when], 1, '%')} du trafic"
+                + (f"<br>sites isolés : {', '.join(iso)}" if iso else "<br>aucun site isolé")
+                + (f"<br>zone critique sans service : {', '.join(crit)}" if crit else ""))
+
+    before_name = "Réseau M2 seul"
+    fig.add_scatter(
+        x=[c["before"] for c in cuts], y=names, mode="markers+text", name=before_name,
+        marker=dict(size=11, color=th.BLUE, line=ring),
+        text=[before_name if k == 0 and not skipped else "" for k in range(len(cuts))],
+        textposition="middle left", textfont=dict(color=th.TEXT_2, size=12),
+        customdata=[tip(c, "before") for c in cuts],
+        hovertemplate="%{y} coupé · réseau M2 seul<br>%{customdata}<extra></extra>")
+    if not skipped:
+        fig.add_scatter(
+            x=[c["after"] for c in cuts], y=names, mode="markers+text", name="Avec secours (M4)",
+            marker=dict(size=11, color=th.WINE, line=ring),
+            text=["avec secours" if k == 0 else "" for k in range(len(cuts))],
+            textposition="middle right", textfont=dict(color=th.TEXT_2, size=12),
+            customdata=[tip(c, "after") for c in cuts],
+            hovertemplate="%{y} coupé · avec secours (M4)<br>%{customdata}<extra></extra>")
+    low = min([c["before"] for c in cuts] + [100.0])
+    fig.update_xaxes(range=[max(0, low - 9), 101.5], ticksuffix=" %", showgrid=True,
+                     gridcolor=th.GRID)
+    fig.update_yaxes(autorange="reversed", showgrid=False)
+    title = ("M4 · Trafic acheminable après la coupure de chaque lien"
+             if not skipped else "M4 désactivé · Trafic acheminable après chaque coupure (réseau M2)")
+    return _layout(fig, title, "Trafic acheminable (% de la demande de pointe)", "",
+                   height=110 + 28 * len(cuts), showlegend=not skipped)
+
+
+def curve_chart(rows):
+    """M4 : cout de securisation selon la part du trafic non critique garantie apres une
+    coupure (zones critiques toujours a 100 %). Escalier : entre deux points, le cout du
+    point suivant suffit."""
+    pts = [r for r in rows if r["rule"] == "uniform" and r["ok"]]
+    qos = next((r for r in rows if r["rule"] == "qos" and r["ok"]), None)
+    fig = go.Figure()
+    fig.add_scatter(
+        x=[r["share"] for r in pts], y=[r["cost"] for r in pts], mode="lines+markers",
+        line=dict(color=th.WINE, width=2, shape="vh"),
+        marker=dict(size=8, color=th.WINE, line=dict(width=2, color=th.BG)),
+        customdata=[r["links"] for r in pts], showlegend=False,
+        hovertemplate="%{x:.0f} % garanti : %{y:,.0f} kDT · %{customdata} liens<extra></extra>")
+    if qos:
+        fig.add_scatter(
+            x=[qos["share"]], y=[qos["cost"]], mode="markers", showlegend=False,
+            marker=dict(size=14, symbol="diamond", color=th.WINE, line=dict(width=2, color=th.BG)),
+            customdata=[qos["links"]],
+            hovertemplate=("Règle par défaut (QoS de M3) : %{x:.0f} % en moyenne<br>"
+                           "%{y:,.0f} kDT · %{customdata} liens<extra></extra>"))
+        fig.add_annotation(x=qos["share"], y=qos["cost"], ax=40, ay=-46,
+                           text=f"Règle par défaut (QoS de M3) : {num(qos['cost'], unit='kDT')}",
+                           showarrow=True, arrowcolor=th.TEXT_2, arrowwidth=1,
+                           font=dict(color=th.TEXT, size=13), xanchor="left")
+    fig.update_xaxes(range=[-3, 103], ticksuffix=" %", showgrid=True, gridcolor=th.GRID)
+    fig.update_yaxes(rangemode="tozero")
+    return _layout(fig, "M4 · Coût de sécurisation selon le niveau de protection",
+                   "Part du trafic non critique garantie après une coupure",
+                   "Coût des liens de secours (kDT)", height=400)
 
 
 def compare_chart(kpi_df, column, reference=None, title=None):
