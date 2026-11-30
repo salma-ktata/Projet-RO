@@ -24,6 +24,8 @@ BLUE = "#2F62A8"          # M2 : reseau fibre (6,1:1)
 BLUE_4 = "#E5ECF6"
 VIOLET = "#6E4C9E"        # M3 : bande passante et revenu (6,6:1)
 VIOLET_4 = "#EEE9F5"
+WINE = "#9E3C5C"          # M4 : securisation, liens de secours (6,5:1), distinct du bleu M2
+WINE_4 = "#F5E9ED"        # (daltonisme : dE 13 avec BLUE ; liens de secours en pointilles)
 ACCENT = "#B7791F"        # ocre : avertissements, sites satures (formes)
 ACCENT_TEXT = "#8A5A12"   # ocre pour du texte (5,9:1)
 ERROR = "#B42318"         # erreurs uniquement
@@ -31,8 +33,8 @@ ERROR = "#B42318"         # erreurs uniquement
 FONT = "Inter, 'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif"
 
 # une couleur par module (cartes KPI, schema, graphiques)
-MODULE_COLORS = {"m1": PRIMARY, "m2": BLUE, "m3": VIOLET}
-MODULE_TINTS = {"m1": PRIMARY_4, "m2": BLUE_4, "m3": VIOLET_4}
+MODULE_COLORS = {"m1": PRIMARY, "m2": BLUE, "m3": VIOLET, "m4": WINE}
+MODULE_TINTS = {"m1": PRIMARY_4, "m2": BLUE_4, "m3": VIOLET_4, "m4": WINE_4}
 
 # trois services de M3
 SERVICE_COLORS = [PRIMARY, BLUE, VIOLET]
