@@ -1,7 +1,7 @@
-period,label,load_factor
-P1,00h-04h,0.3
-P2,04h-08h,0.4
-P3,08h-12h,0.8
-P4,12h-16h,0.85
-P5,16h-20h,1.0
-P6,20h-24h,0.95
+period,label,load_factor,energy_price_dt_kwh
+P1,00h-04h,0.3,0.12
+P2,04h-08h,0.4,0.15
+P3,08h-12h,0.8,0.28
+P4,12h-16h,0.85,0.30
+P5,16h-20h,1.0,0.42
+P6,20h-24h,0.95,0.36

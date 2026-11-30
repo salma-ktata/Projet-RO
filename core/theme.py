@@ -33,8 +33,10 @@ ERROR = "#B42318"         # erreurs uniquement
 FONT = "Inter, 'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif"
 
 # une couleur par module (cartes KPI, schema, graphiques)
-MODULE_COLORS = {"m1": PRIMARY, "m2": BLUE, "m3": VIOLET, "m4": WINE}
-MODULE_TINTS = {"m1": PRIMARY_4, "m2": BLUE_4, "m3": VIOLET_4, "m4": WINE_4}
+MODULE_COLORS = {"m1": PRIMARY, "m2": BLUE, "m3": VIOLET, "m4": WINE,
+                 "m5": "#2F7A4A", "m6": "#80562E", "m7": "#5E6420"}   # M5-M7 : reserves (AA)
+MODULE_TINTS = {"m1": PRIMARY_4, "m2": BLUE_4, "m3": VIOLET_4, "m4": WINE_4,
+                "m5": "#E6F1EA", "m6": "#F2EAE2", "m7": "#EEEFE0"}
 
 # trois services de M3
 SERVICE_COLORS = [PRIMARY, BLUE, VIOLET]
