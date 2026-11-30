@@ -25,3 +25,6 @@ results/
 
 # secrets Streamlit (si un jour il y en a)
 .streamlit/secrets.toml
+
+# copie imbriquee du depot (ajoutee par erreur dans le commit M4)
+Projet-RO/

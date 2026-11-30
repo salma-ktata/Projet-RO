@@ -12,7 +12,7 @@ from streamlit_folium import st_folium
 
 from core import charts
 from core import theme as th
-from core.data import (Data, TABLES, check, load_excel, load_folder, load_json,
+from core.data import (Data, check, load_excel, load_folder, load_json,
                        save_folder, to_excel)
 from core.m4_resilience import protection_curve
 from core.pipeline import PRESETS, PROTECTION, Scenario, kpis, result_tables, run
@@ -28,14 +28,19 @@ ss = st.session_state
 if "data" not in ss:
     ss.data = load_folder()
     ss.source = "Référence (data/)"
-    ss.result = None          # dernier calcul (page Optimisation)
-    ss.result_data = None     # donnees utilisees pour ce calcul
-    ss.result_scenario = None
-    ss.comparison = None      # tableau des KPI (page Comparer)
-    ss.comparison_data = None
-    ss.m4_curve = None        # courbe cout / protection de M4 ...
-    ss.m4_curve_for = None    # ... et le calcul auquel elle se rapporte
-    ss.version = 0            # change -> les editeurs de tables repartent des donnees
+# chaque cle est initialisee separement : une session ouverte avant l'ajout d'une cle
+# (application relancee apres une mise a jour du code) la recoit aussi
+for key, value in {
+    "result": None,           # dernier calcul (page Optimisation)
+    "result_data": None,      # donnees utilisees pour ce calcul
+    "result_scenario": None,
+    "comparison": None,       # tableau des KPI (page Comparer)
+    "comparison_data": None,
+    "m4_curve": None,         # courbe cout / protection de M4 ...
+    "m4_curve_for": None,     # ... et le calcul auquel elle se rapporte
+    "version": 0,             # change -> les editeurs de tables repartent des donnees
+}.items():
+    ss.setdefault(key, value)
 
 
 # ============================================================ libelles et format
@@ -46,16 +51,16 @@ KPI_LABELS = {
     "Couverture (%)": ("Couverture", 1, "%"),
     "Cout sites (kDT)": ("Coût des sites", 0, "kDT"),
     "Cout fibre (kDT)": ("Coût de la fibre", 0, "kDT"),
-    "Cout secours (kDT)": ("Coût des liens de secours", 0, "kDT"),
+    "Cout secours (kDT)": ("Coût des secours", 0, "kDT"),
     "Investissement total (kDT)": ("Investissement total", 0, "kDT"),
     "Fibre (km)": ("Fibre construite", 1, "km"),
     "Distance max coeur-site (km)": ("Distance max coeur → site", 1, "km"),
     "Liens de secours": ("Liens de secours", 0, ""),
-    "Pire coupure (%)": ("Trafic après la pire coupure", 1, "%"),
+    "Pire coupure (%)": ("Trafic pire coupure", 1, "%"),
     "Revenu / jour (DT)": ("Revenu par jour", 0, "DT"),
     "Trafic servi (%)": ("Trafic servi", 1, "%"),
-    "Coupures tenues par M3 (%)": ("Coupures où M3 reste faisable", 0, "%"),
-    "Revenu pire coupure (DT)": ("Revenu après la pire coupure", 0, "DT"),
+    "Coupures tenues par M3 (%)": ("Coupures tenues par M3", 0, "%"),
+    "Revenu pire coupure (DT)": ("Revenu pire coupure", 0, "DT"),
 }
 SCENARIO_LABELS = {"Reference": "Référence"}
 
@@ -249,6 +254,7 @@ def page_accueil():
     {node("M3", "M3<br/>Bande passante", "PL", c["m3"], tint["m3"])}
     D -> M1; M1 -> M2 [label="sites ouverts\\net leur charge"];
     M2 -> M4 [label="liens\nconstruits"]; M4 -> M3 [label="réseau\nsécurisé"];
+    M1 -> M4 [label="zones critiques\net demande"];
     M1 -> M3 [label="zones de\nchaque site"]; }}""",
                       width="stretch")
 
@@ -257,11 +263,11 @@ def page_accueil():
          "d'habitants ?", "PLNE", "sites ouverts, zones rattachées, charge de chaque site"),
         ("M2", "Réseau fibre", "Quels liens fibre construire pour relier ces sites au coeur "
          "de réseau au moindre coût ?", "PLM + Dijkstra", "liens construits, trafic, distances"),
+        ("M4", "Sécurisation", "Quels liens de secours ajouter, au moindre coût, pour que le "
+         "réseau résiste à la coupure de n'importe quel lien ?", "PLM + PL",
+         "liens de secours, trafic après chaque coupure, M3 relancé après chaque coupure"),
         ("M3", "Bande passante", "Quel débit servir par service et par période pour "
          "maximiser le revenu ?", "PL", "débit servi, sites saturés (valeurs duales)"),
-        ("M4", "Sécurisation", "Quels liens de secours ajouter, au moindre coût, pour que le "
-         "réseau résiste à la coupure de n'importe quel lien ? (entre M2 et M3)", "PLM + PL",
-         "liens de secours, trafic après chaque coupure, M3 relancé après chaque coupure"),
     ]
     st.html('<table class="np-table"><tr><th>Module</th><th>Question</th><th>Modèle</th>'
             "<th>Résultat</th></tr>" + "".join(
@@ -429,9 +435,12 @@ def kpi_cards(res, data):
     cards = []
 
     def card(module, label, value, unit, sub, warn=False):
-        head = (f'<div class="np-kpi" style="--c:{th.MODULE_COLORS[module]};'
-                f'--t:{th.MODULE_TINTS[module]}"><div class="l">{label}'
-                f'<span class="tag">{module.upper()}</span></div>')
+        # module = "m1".."m4", ou "total" pour un indicateur qui cumule plusieurs modules
+        color = th.MODULE_COLORS.get(module, th.TEXT_2)
+        tint = th.MODULE_TINTS.get(module, th.BG_2)
+        tag = module.upper() if module in th.MODULE_COLORS else "Total"
+        head = (f'<div class="np-kpi" style="--c:{color};--t:{tint}"><div class="l">{label}'
+                f'<span class="tag">{tag}</span></div>')
         if value is None:
             cards.append(head + '<div class="v na">–</div><div class="s">non calculé</div></div>')
         else:
@@ -449,15 +458,15 @@ def kpi_cards(res, data):
         card("m1", "Sites ouverts", None, "", "")
     if m1.get("ok") and m2.get("ok"):
         if m4.get("ok"):
-            card("m2", "Investissement", num(m1["cost"] + m2["cost"] + m4["cost"]), "kDT",
+            card("total", "Investissement", num(m1["cost"] + m2["cost"] + m4["cost"]), "kDT",
                  f"sites {num(m1['cost'])} · fibre {num(m2['cost'])} · "
                  f"secours {num(m4['cost'])} kDT")
         else:
-            card("m2", "Investissement", num(m1["cost"] + m2["cost"]), "kDT",
+            card("total", "Investissement", num(m1["cost"] + m2["cost"]), "kDT",
                  f"sites {num(m1['cost'])} · fibre {num(m2['cost'])} kDT · secours non calculé",
                  warn=True)
     else:
-        card("m2", "Investissement", None, "", "")
+        card("total", "Investissement", None, "", "")
     cuts = res.get("m3_cuts", [])
     if m4.get("ok") and cuts:
         held = sum(c["ok"] for c in cuts)
