@@ -28,3 +28,7 @@ results/
 
 # copie imbriquee du depot (ajoutee par erreur dans le commit M4)
 Projet-RO/
+
+# fichiers temporaires (Excel ouvert sur un fichier de donnees, journaux Gurobi)
+~$*
+*.log

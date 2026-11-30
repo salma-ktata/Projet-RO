@@ -1,8 +1,9 @@
-gurobipy
-streamlit
-streamlit-folium
-folium
-plotly
-pandas
-openpyxl
-pytest
+# versions minimales testees (l'interface utilise des fonctions recentes de Streamlit)
+gurobipy>=12
+streamlit>=1.67
+streamlit-folium>=0.28
+folium>=0.19
+plotly>=6
+pandas>=2.2
+openpyxl>=3.1
+pytest>=8

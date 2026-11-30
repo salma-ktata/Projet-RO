@@ -56,8 +56,12 @@ indique que la licence limitée est dépassée ou que la capacité des liens est
 - **Données** : import d'un classeur Excel (une feuille par table) ou d'un fichier JSON, export Excel,
   tables modifiables (demande, réseau), paramètres modifiables (budget, surréservation, coût de la fibre,
   capacité d'un lien) et aperçu du réseau sur la carte.
-  - « Sauvegarder dans data/ » écrit les tables et les paramètres dans `data/` (après confirmation) ;
-    les anciens fichiers sont d'abord copiés dans `data/backup/<date-heure>/`.
+  - Les modifications ne sont prises en compte qu'après « Enregistrer les modifications »,
+    « Appliquer les paramètres » ou « Importer ». Elles restent alors valables sur toutes les pages,
+    jusqu'à la fermeture ou au rechargement de la page du navigateur.
+  - « Sauvegarder dans data/ » écrit les tables et les paramètres dans `data/` (après confirmation) :
+    elles survivent alors au redémarrage. Les anciens fichiers sont d'abord copiés dans
+    `data/backup/<date-heure>/`.
   - « Revenir aux données de référence » relit `data/`.
 - **Optimisation** : choix d'un scénario (demande, budget, coût de la fibre, sites en panne,
   protection contre les coupures), indicateurs, carte, et résultats de M1, M2, M4 et M3
@@ -68,10 +72,21 @@ indique que la licence limitée est dépassée ou que la capacité des liens est
     M3 relancé après chaque coupure, courbe coût / niveau de protection.
 - **Comparer des scénarios** : indicateurs de plusieurs scénarios et écarts par rapport à une référence
   (dont *Protection totale*, *Zones critiques seules* et *Sans protection*).
+- **Modules** (une page par module, pour le tester seul) : chaque page part des entrées de la chaîne
+  de référence, que l'on peut modifier, puis résout seulement ce module. Option « Entrées » : M2 peut
+  partir du résultat de la page M1, M4 de celui de la page M2, M3 de celui de la page M2 ou M4, pour
+  enchaîner les modules pas à pas (la demande choisie sur M1 suit jusqu'à M3).
+  - **M1** : demande, budget, surréservation, sites en panne.
+  - **M2** : sites ouverts et charge de chaque site (tableau modifiable), coût de la fibre,
+    capacité d'un lien.
+  - **M4** : réseau à sécuriser (liens), niveau de protection (dont une part personnalisée),
+    coût de la fibre, capacité d'un lien, M3 relancé ou non après chaque coupure.
+  - **M3** : réseau (M2, M2 + M4 ou liens choisis), coupure d'un lien, demande, services et
+    périodes modifiables.
 
 Les données sont vérifiées à chaque import et avant chaque calcul ou sauvegarde (`check()` dans
-`core/data.py`) : colonnes, identifiants uniques, extrémités des liens existantes, valeurs positives, bornes.
-Les erreurs sont listées en français avec la table et les identifiants concernés.
+`core/data.py`) : colonnes, identifiants uniques, extrémités des liens existantes, valeurs positives,
+bornes. Les erreurs sont listées en français avec la table et les identifiants concernés.
 
 ## Données (`data/`)
 
@@ -87,7 +102,12 @@ Les données sont illustratives (coordonnées approximatives, demande estimée).
 ## Organisation du code
 
 ```
-app.py                  interface Streamlit (4 pages)
+app.py                  interface Streamlit : configuration, navigation, barre latérale
+ui/common.py            session, styles, composants communs (cartes d'indicateurs, carte...)
+ui/pages/               Accueil, Données, Optimisation (chaîne complète), Comparer
+ui/modules/             un fichier par module : description, affichage des résultats, page du
+                        module seul ; la liste et l'ordre des modules sont dans __init__.py
+core/standalone.py      entrées d'un module testé seul (à partir de la chaîne de référence)
 core/data.py            chargement, vérification, sauvegarde, export Excel
 core/m1_sites.py        M1 (PLNE)
 core/m2_fibre.py        M2 (PLM) et Dijkstra
@@ -97,9 +117,22 @@ core/pipeline.py        enchaînement M1 -> M2 -> M4 -> M3, scénarios, indicate
 core/charts.py          carte Folium et graphiques Plotly
 core/theme.py           couleurs et format des nombres (repris dans .streamlit/config.toml)
 assets/                 logo
-docs/M4_securisation.md modèle mathématique et résultats de M4
-tests/                  tests pytest (modèles dont M4, vérification et sauvegarde des données)
+docs/                   M4_securisation.md (modèle et résultats de M4),
+                        NetPlan_5G_Tunis_dossier.pdf (dossier de présentation)
+tests/                  tests pytest (modèles dont M4, données, modules testés seuls)
 check_m1_m2.py          contrôle de M1 et M2 sans interface
 check_m4.py             contrôle de M4 sans interface
 run_cli.py              tous les scénarios sans interface (+ coupures et courbe de M4)
 ```
+
+### Ajouter un module
+
+1. `core/m5_xxx.py` : le modèle (fonction `solve_m5`).
+2. `ui/modules/m5.py` : sa description (`SPEC`), l'affichage de ses résultats et sa page
+   (partir de `ui/modules/m2.py`).
+3. L'ajouter à `MODULES` dans `ui/modules/__init__.py`, à sa place dans la chaîne.
+4. `core/pipeline.py` : l'appeler dans `run()` (et ses indicateurs dans `kpis()` si besoin).
+5. `core/theme.py` : sa couleur dans `MODULE_COLORS` et `MODULE_TINTS`.
+
+L'accueil, les onglets de la page Optimisation, la page du module et les messages d'erreur
+suivent automatiquement.
