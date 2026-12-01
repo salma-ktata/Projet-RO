@@ -12,7 +12,7 @@ from .m1_sites import solve_m1
 from .m2_fibre import solve_m2
 from .m3_bandwidth import solve_m3
 from .m4_resilience import cut_analysis, solve_m4
-from .m6_maintenance import solve_m6  
+from .m6_maintenance import solve_m6
 
 # niveau de protection de M4 -> (libelle, rho de solve_m4)
 PROTECTION = {

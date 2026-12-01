@@ -9,7 +9,10 @@ Ajouter un module M5 :
 L'accueil (schema, tableau), les onglets de la page Optimisation, la page du module dans la
 barre laterale et les messages d'erreur se mettent a jour tout seuls.
 """
-from . import m1, m2, m3, m4, m6
+from . import m1, m2, m3, m4
+from . import m6
 
-MODULES = [m1.SPEC, m2.SPEC, m4.SPEC, m3.SPEC, m6.SPEC]
+MODULES = [m1.SPEC, m2.SPEC, m4.SPEC, m3.SPEC,
+           m6.SPEC,
+           ]
 BY_KEY = {spec.key: spec for spec in MODULES}
