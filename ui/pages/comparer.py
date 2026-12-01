@@ -27,6 +27,7 @@ KPI_LABELS = {
     "Trafic servi (%)": ("Trafic servi", 1, "%"),
     "Coupures tenues par M3 (%)": ("Coupures tenues par M3", 0, "%"),
     "Revenu pire coupure (DT)": ("Revenu pire coupure", 0, "DT"),
+    "Sites visites (maintenance)": ("Sites visités (maintenance)", 0, ""),
 }
 SCENARIO_LABELS = {"Reference": "Référence"}
 
