@@ -12,6 +12,7 @@ from .m1_sites import solve_m1
 from .m2_fibre import solve_m2
 from .m3_bandwidth import solve_m3
 from .m4_resilience import cut_analysis, solve_m4
+from .m6_maintenance import solve_m6  
 
 # niveau de protection de M4 -> (libelle, rho de solve_m4)
 PROTECTION = {
@@ -87,6 +88,7 @@ def run(data, sc=Scenario()):
         res["error"] = res["m3"]["message"]
         return res
     res["m3_cuts"] = m3_under_cuts(data, res["m1"], net, res["m2"]["built"], sc.demand_mult)
+    res["m6"] = solve_m6(data, res["m1"], res["m3"])
     return res
 
 
@@ -119,6 +121,8 @@ def kpis(res):
             # revenu garanti : defini seulement si M3 reste realisable apres toutes les coupures
             k["Revenu pire coupure (DT)"] = (round(min(c["revenue"] for c in held))
                                              if len(held) == len(cuts) else None)
+    if res.get("m6", {}).get("ok"):
+        k["Sites visites (maintenance)"] = len(res["m6"]["visited"])
     k["Statut"] = "OK" if not res["error"] else "Infaisable"
     return k
 
