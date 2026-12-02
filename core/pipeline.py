@@ -12,6 +12,7 @@ from .m1_sites import solve_m1
 from .m2_fibre import solve_m2
 from .m3_bandwidth import solve_m3
 from .m4_resilience import cut_analysis, solve_m4
+from .m5_energie import solve_m5
 from .m6_maintenance import solve_m6
 from .m7_extension import solve_m7
 
@@ -71,6 +72,13 @@ def run(data, sc=Scenario()):
     if not res["m1"]["ok"]:
         res["error"] = res["m1"]["message"]
         return res
+
+    # M5 : optimisation energetique des sites ouverts par M1
+    res["m5"] = solve_m5(data, res["m1"], demand_mult=sc.demand_mult)
+    if not res["m5"]["ok"]:
+        res["error"] = res["m5"].get("message", "Erreur du module M5")
+        return res
+
     res["m2"] = solve_m2(data, res["m1"], sc.fibre_cost_mult)
     if not res["m2"]["ok"]:
         res["error"] = res["m2"]["message"]
@@ -102,6 +110,13 @@ def kpis(res):
         k["Sites ouverts"] = len(m1["opened"])
         k["Couverture (%)"] = round(m1["coverage_pct"], 1)
         k["Cout sites (kDT)"] = round(m1["cost"])
+    m5 = res.get("m5", {})
+    if m5.get("ok"):
+        k["Energie / jour (DT)"] = round(m5["cost"], 2)
+        k["Energie sans batterie (DT)"] = round(
+            m5["cost_without_battery"], 2
+        )
+        k["Economie energie (%)"] = round(m5["saving_pct"], 2)
     if m2.get("ok"):
         k["Cout fibre (kDT)"] = round(m2["cost"])
         k["Fibre (km)"] = round(m2["km"], 1)
@@ -166,6 +181,11 @@ def result_tables(data, res):
             "revenu M3 apres coupure (DT)": round(m3c[c["link"]]["revenue"])
             if m3c.get(c["link"], {}).get("ok") else None,
         } for c in m4["cuts"]])
+    if res.get("m5", {}).get("ok"):
+        t["M5_energie"] = pd.DataFrame(
+            res["m5"]["per_period"]
+        ).round(2)
+
     if res.get("m3", {}).get("ok"):
         t["M3_periodes"] = pd.DataFrame(res["m3"]["by_period"]).round(2)
     return t

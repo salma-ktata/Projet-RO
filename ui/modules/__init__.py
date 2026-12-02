@@ -10,10 +10,12 @@ L'accueil (schema, tableau), les onglets de la page Optimisation, la page du mod
 barre laterale et les messages d'erreur se mettent a jour tout seuls.
 """
 from . import m1, m2, m3, m4
+from . import m5
 from . import m6
 from . import m7
 
 MODULES = [m1.SPEC, m2.SPEC, m4.SPEC, m3.SPEC,
+           m5.SPEC,
            m6.SPEC,
            m7.SPEC,
            ]
