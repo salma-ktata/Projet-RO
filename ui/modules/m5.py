@@ -1,4 +1,3 @@
-
 """Interface du module M5 : optimisation energetique et batteries."""
 
 import streamlit as st
@@ -13,35 +12,40 @@ from ..common import (
 )
 from .spec import ModuleSpec, from_upstream, module_header
 
+# colonnes du tableau par periode -> libelles affiches
+COLUMNS = {"label": "Période", "price": "Prix (DT/kWh)", "energy_kwh": "Besoin (kWh)",
+           "buy_kwh": "Achat (kWh)", "charge_kwh": "Charge batterie (kWh)",
+           "discharge_kwh": "Décharge batterie (kWh)", "cost_dt": "Coût (DT)"}
+
 
 def show_result(v):
     """Affiche les resultats energetiques de M5."""
     m5 = v.res["m5"]
 
     st.markdown(
-        f"**Cout energetique journalier : {num(m5['cost'], unit='DT')}** "
-        f"· Economie de {num(m5['saving_pct'], 2, '%')} grace aux batteries"
+        f"**Coût énergétique journalier : {num(m5['cost'], unit='DT')}** "
+        f"· Économie de {num(m5['saving_pct'], 2, '%')} grâce aux batteries"
     )
 
-    periods = v.tables["M5_energie"]
+    periods = v.tables["M5_energie"].rename(columns=COLUMNS)[list(COLUMNS.values())]
 
     left, right = st.columns([3, 2], gap="large")
 
     with left:
-        st.markdown("**Consommation et achat d'energie par periode**")
+        st.markdown("**Consommation et achat d'énergie par période**")
         st.dataframe(periods, hide_index=True, width="stretch")
 
     with right:
-        st.markdown("**Cout energetique par periode**")
-        chart_data = periods.set_index("label")[["cost_dt"]]
+        st.markdown("**Coût énergétique par période**")
+        chart_data = periods.set_index("Période")[["Coût (DT)"]]
         st.bar_chart(chart_data)
 
 
 def hint(res, sc, data):
     return (
-        "M5 ne peut pas optimiser le cout energetique. "
-        "Verifiez les parametres energetiques, les prix et les periodes "
-        "dans les donnees du projet."
+        "M5 ne peut pas optimiser le coût énergétique. "
+        "Vérifiez les paramètres énergétiques, les prix et les périodes "
+        "dans les données du projet."
     )
 
 
@@ -55,7 +59,7 @@ def page():
 
     if not ref["m1"]["ok"]:
         st.error(
-            "M1 n'a pas de solution sur les donnees actuelles : "
+            "M1 n'a pas de solution sur les données actuelles : "
             + ref["m1"]["message"]
         )
         return
@@ -63,28 +67,28 @@ def page():
     page_m1 = page_result("m1")
 
     src, source, changed = pick_source("m5", [
-        ("ref", "Chaine de reference", ref),
-        ("m1", "Resultat de la page M1", page_m1),
+        ("ref", "Chaîne de référence", ref),
+        ("m1", "Résultat de la page M1", page_m1),
     ])
 
     m1_in = source["m1"] if src == "ref" else source["res"]["m1"]
     demand = 1.0 if src == "ref" else source["demand"]
 
     origin = (
-        "de la chaine de reference"
+        "de la chaîne de référence"
         if src == "ref"
         else "de la page M1"
     )
 
     from_upstream(
         SPEC,
-        f"Entree venant de <b>M1</b> : les <b>{len(m1_in['opened'])} sites "
+        f"Entrée venant de <b>M1</b> : les <b>{len(m1_in['opened'])} sites "
         f"ouverts</b> et leur affectation, ici ceux {origin}. "
-        "M5 optimise ensuite les achats d'electricite et l'utilisation "
-        "des batteries selon les prix des differentes periodes."
+        "M5 optimise ensuite les achats d'électricité et l'utilisation "
+        "des batteries selon les prix des différentes périodes."
     )
 
-    st.markdown("**Parametres energetiques**")
+    st.markdown("**Paramètres énergétiques**")
     p = data.params["energy"]
 
     left, right = st.columns(2)
@@ -94,10 +98,10 @@ def page():
         st.metric("Consommation par Gbps", f"{p['kw_per_gbps']} kW/Gbps")
 
     with right:
-        st.metric("Capacite de la batterie", f"{p['battery_kwh']} kWh")
+        st.metric("Capacité de la batterie", f"{p['battery_kwh']} kWh")
         st.metric("Puissance de la batterie", f"{p['battery_kw']} kW")
 
-    st.caption(f"Demande utilisee : {demand:.2f} × la demande de reference")
+    st.caption(f"Demande utilisée : {num(demand, 2)} × la demande de référence")
 
     go = st.button(
         "Lancer l'optimisation M5",
@@ -129,7 +133,7 @@ def page():
         return
 
     if out["for"] is not ss.data:
-        note("Les donnees ont change depuis ce calcul. Relancez l'optimisation.")
+        note("Les données ont changé depuis ce calcul. Relancez l'optimisation.")
 
     d = out["data"]
     res = out["res"]
@@ -145,19 +149,19 @@ def page():
 
     kpi_row([
         card(
-            "m5", "Cout avec batteries",
+            "m5", "Coût avec batteries",
             num(m5["cost"]), "DT/jour",
-            "Cout optimise de l'energie"
+            "Coût optimisé de l'énergie"
         ),
         card(
-            "m5", "Cout sans batteries",
+            "m5", "Coût sans batteries",
             num(m5["cost_without_battery"]), "DT/jour",
-            "Achat direct de toute l'energie"
+            "Achat direct de toute l'énergie"
         ),
         card(
-            "m5", "Economie realisee",
+            "m5", "Économie réalisée",
             num(m5["saving_pct"], 2), "%",
-            f"{num(saving, 2)} DT economises par jour"
+            f"{num(saving, 2)} DT économisés par jour"
         ),
     ])
 
@@ -173,15 +177,15 @@ def page():
 
 SPEC = ModuleSpec(
     key="m5",
-    title="Optimisation energetique",
-    tab="M5 · Energie",
-    model="Optimisation lineaire avec batteries",
+    title="Énergie",
+    tab="M5 · Énergie",
+    model="PL",
     question=(
-        "Comment minimiser le cout energetique du reseau "
+        "Comment minimiser le coût énergétique du réseau "
         "en utilisant le stockage par batteries ?"
     ),
-    output="cout energetique, economies et utilisation des batteries",
-    inputs=(("m1", "sites ouverts et affectation"),),
+    output="coût énergétique, économies et utilisation des batteries",
+    inputs=(("m1", "sites ouverts\net affectation"),),
     show_result=show_result,
     page=page,
     hint=hint,
