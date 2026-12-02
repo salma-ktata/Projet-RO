@@ -28,6 +28,7 @@ KPI_LABELS = {
     "Coupures tenues par M3 (%)": ("Coupures tenues par M3", 0, "%"),
     "Revenu pire coupure (DT)": ("Revenu pire coupure", 0, "DT"),
     "Sites visites (maintenance)": ("Sites visités (maintenance)", 0, ""),
+    "Cout extension (kDT)": ("Coût de l'extension", 0, "kDT"),
 }
 SCENARIO_LABELS = {"Reference": "Référence"}
 
