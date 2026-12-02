@@ -114,8 +114,9 @@ indique que la licence limitée est dépassée ou que la capacité des liens est
     coût de la fibre, capacité d'un lien, M3 relancé ou non après chaque coupure.
   - **M3** : réseau (M2, M2 + M4 ou liens choisis), coupure d'un lien, demande, services et
     périodes modifiables.
-  - **M5** : paramètres énergétiques affichés (section `energy` de `params.json`). M5 peut partir
-    de la chaîne de référence ou du résultat de la page M1 (avec la demande choisie sur M1).
+  - **M5** : consommation au repos et par Gbps, capacité, puissance et rendement des batteries
+    (valeurs par défaut : section `energy` de `params.json`). M5 peut partir de la chaîne de
+    référence ou du résultat de la page M1 (avec la demande choisie sur M1).
   - **M6** : durée de la journée et durée d'une visite. M6 peut partir de la chaîne de référence
     ou du résultat de la page M1 (dans ce cas, il n'y a pas de sites saturés, donc pas de
     priorité 2).

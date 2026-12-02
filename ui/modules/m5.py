@@ -1,14 +1,16 @@
 """Interface du module M5 : optimisation energetique et batteries."""
 
+import plotly.graph_objects as go
 import streamlit as st
 
-from core.m5_energie import solve_m5
+from core import theme as th
+from core.m5_energie import DEFAULTS, solve_m5
 from core.pipeline import result_tables
 from core.theme import num
 
 from ..common import (
-    View, card, kpi_row, model_status, note, page_result,
-    pick_source, reference_chain, ss,
+    View, card, data_key, keep, kept, kpi_row, model_status, note, page_result,
+    pick_source, plot, reference_chain, ss,
 )
 from .spec import ModuleSpec, from_upstream, module_header
 
@@ -17,6 +19,29 @@ COLUMNS = {"label": "Période", "price": "Prix (DT/kWh)", "energy_kwh": "Besoin 
            "buy_kwh": "Achat (kWh)", "charge_kwh": "Charge batterie (kWh)",
            "discharge_kwh": "Décharge batterie (kWh)", "cost_dt": "Coût (DT)"}
 
+# parametres modifiables sur la page : cle de params.json -> (libelle, min, max, pas)
+INPUTS = {
+    "idle_kw": ("Consommation au repos (kW)", 0.0, 50.0, 0.5),
+    "kw_per_gbps": ("Consommation par Gbps (kW)", 0.0, 20.0, 0.1),
+    "battery_kwh": ("Capacité d'une batterie (kWh)", 0.0, 500.0, 5.0),
+    "battery_kw": ("Puissance d'une batterie (kW)", 0.0, 200.0, 1.0),
+    "efficiency": ("Rendement des batteries", 0.1, 1.0, 0.05),
+}
+
+
+def cost_chart(periods):
+    """Cout de l'energie achetee par periode, avec le prix de l'electricite sous chaque periode."""
+    labels = [f"{p}<br>{num(price, 2, 'DT/kWh')}"
+              for p, price in zip(periods["Période"], periods["Prix (DT/kWh)"])]
+    fig = go.Figure()
+    fig.add_bar(x=labels, y=periods["Coût (DT)"], marker_color=th.MODULE_COLORS["m5"],
+                text=[num(c, unit="DT") for c in periods["Coût (DT)"]], textposition="outside",
+                hovertemplate="%{x} : %{y:.2f} DT<extra></extra>")
+    fig.update_layout(template=th.TEMPLATE, height=360, showlegend=False,
+                      title="M5 · Coût de l'énergie achetée par période",
+                      yaxis=dict(title="DT", range=[0, periods["Coût (DT)"].max() * 1.25 or 1]))
+    return fig
+
 
 def show_result(v):
     """Affiche les resultats energetiques de M5."""
@@ -24,21 +49,16 @@ def show_result(v):
 
     st.markdown(
         f"**Coût énergétique journalier : {num(m5['cost'], unit='DT')}** "
-        f"· Économie de {num(m5['saving_pct'], 2, '%')} grâce aux batteries"
+        f"· Économie de {num(m5['saving_pct'], 1, '%')} grâce aux batteries"
     )
 
     periods = v.tables["M5_energie"].rename(columns=COLUMNS)[list(COLUMNS.values())]
 
-    left, right = st.columns([3, 2], gap="large")
-
-    with left:
-        st.markdown("**Consommation et achat d'énergie par période**")
-        st.dataframe(periods, hide_index=True, width="stretch")
-
-    with right:
-        st.markdown("**Coût énergétique par période**")
-        chart_data = periods.set_index("Période")[["Coût (DT)"]]
-        st.bar_chart(chart_data)
+    plot(cost_chart(periods))
+    st.markdown("**Consommation et achat d'énergie par période**")
+    st.dataframe(periods, hide_index=True, width="stretch", column_config={
+        col: st.column_config.NumberColumn(format="localized")
+        for col in list(COLUMNS.values())[1:]})
 
 
 def hint(res, sc, data):
@@ -85,32 +105,26 @@ def page():
         f"Entrée venant de <b>M1</b> : les <b>{len(m1_in['opened'])} sites "
         f"ouverts</b> et leur affectation, ici ceux {origin}. "
         "M5 optimise ensuite les achats d'électricité et l'utilisation "
-        "des batteries selon les prix des différentes périodes."
+        "des batteries selon les prix des différentes périodes. Valeurs par défaut : "
+        "section <code>energy</code> de <code>params.json</code>."
     )
 
-    st.markdown("**Paramètres énergétiques**")
-    p = data.params["energy"]
+    # parametres energetiques modifiables (valeurs par defaut lues dans params.json)
+    p = {**DEFAULTS, **data.params.get("energy", {})}
+    keys = {name: data_key(f"m5_{name}") for name in INPUTS}
+    with st.container(border=True):
+        c = st.columns(3, gap="medium", vertical_alignment="bottom")
+        for i, (name, (label, lo, hi, step)) in enumerate(INPUTS.items()):
+            c[i % 3].number_input(label, lo, hi, step=step,
+                                  key=kept(keys[name], min(max(float(p[name]), lo), hi)))
+        go_ = c[2].button("Résoudre M5", type="primary", width="stretch")
+        keep(*keys.values())
+        st.caption(f"Demande utilisée : {num(demand, 2)} × la demande de référence"
+                   + ("" if src == "ref" else " (choisie sur la page M1)"))
 
-    left, right = st.columns(2)
-
-    with left:
-        st.metric("Puissance au repos", f"{p['idle_kw']} kW")
-        st.metric("Consommation par Gbps", f"{p['kw_per_gbps']} kW/Gbps")
-
-    with right:
-        st.metric("Capacité de la batterie", f"{p['battery_kwh']} kWh")
-        st.metric("Puissance de la batterie", f"{p['battery_kw']} kW")
-
-    st.caption(f"Demande utilisée : {num(demand, 2)} × la demande de référence")
-
-    go = st.button(
-        "Lancer l'optimisation M5",
-        type="primary",
-        width="stretch",
-    )
-
-    if go:
-        m5 = solve_m5(data, m1_in, demand_mult=demand)
+    if go_:
+        m5 = solve_m5(data, m1_in, demand_mult=demand,
+                      **{name: ss["w_" + key] for name, key in keys.items()})
 
         ss.alone["m5"] = {
             "data": data,
@@ -124,16 +138,14 @@ def page():
             },
         }
 
-        st.rerun()
-
     out = ss.alone.get("m5")
 
     if not out:
-        st.info("Cliquez sur « Lancer l'optimisation M5 » pour commencer.")
+        st.caption("Réglez les entrées puis cliquez sur « Résoudre M5 ».")
         return
 
     if out["for"] is not ss.data:
-        note("Les données ont changé depuis ce calcul. Relancez l'optimisation.")
+        note("Les données ont changé depuis ce calcul. Relancez-le pour en tenir compte.")
 
     d = out["data"]
     res = out["res"]
@@ -160,8 +172,8 @@ def page():
         ),
         card(
             "m5", "Économie réalisée",
-            num(m5["saving_pct"], 2), "%",
-            f"{num(saving, 2)} DT économisés par jour"
+            num(m5["saving_pct"], 1), "%",
+            f"{num(saving)} DT économisés par jour"
         ),
     ])
 
