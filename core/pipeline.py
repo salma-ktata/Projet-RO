@@ -72,13 +72,6 @@ def run(data, sc=Scenario()):
     if not res["m1"]["ok"]:
         res["error"] = res["m1"]["message"]
         return res
-
-    # M5 : optimisation energetique des sites ouverts par M1
-    res["m5"] = solve_m5(data, res["m1"], demand_mult=sc.demand_mult)
-    if not res["m5"]["ok"]:
-        res["error"] = res["m5"].get("message", "Erreur du module M5")
-        return res
-
     res["m2"] = solve_m2(data, res["m1"], sc.fibre_cost_mult)
     if not res["m2"]["ok"]:
         res["error"] = res["m2"]["message"]
@@ -97,6 +90,7 @@ def run(data, sc=Scenario()):
         res["error"] = res["m3"]["message"]
         return res
     res["m3_cuts"] = m3_under_cuts(data, res["m1"], net, res["m2"]["built"], sc.demand_mult)
+    res["m5"] = solve_m5(data, res["m1"], sc.demand_mult)
     res["m6"] = solve_m6(data, res["m1"], res["m3"])
     res["m7"] = solve_m7(data, res["m1"])
     return res
@@ -110,13 +104,6 @@ def kpis(res):
         k["Sites ouverts"] = len(m1["opened"])
         k["Couverture (%)"] = round(m1["coverage_pct"], 1)
         k["Cout sites (kDT)"] = round(m1["cost"])
-    m5 = res.get("m5", {})
-    if m5.get("ok"):
-        k["Energie / jour (DT)"] = round(m5["cost"], 2)
-        k["Energie sans batterie (DT)"] = round(
-            m5["cost_without_battery"], 2
-        )
-        k["Economie energie (%)"] = round(m5["saving_pct"], 2)
     if m2.get("ok"):
         k["Cout fibre (kDT)"] = round(m2["cost"])
         k["Fibre (km)"] = round(m2["km"], 1)
@@ -138,6 +125,8 @@ def kpis(res):
             # revenu garanti : defini seulement si M3 reste realisable apres toutes les coupures
             k["Revenu pire coupure (DT)"] = (round(min(c["revenue"] for c in held))
                                              if len(held) == len(cuts) else None)
+    if res.get("m5", {}).get("ok"):
+        k["Cout energie / jour (DT)"] = round(res["m5"]["cost"])
     if res.get("m6", {}).get("ok"):
         k["Sites visites (maintenance)"] = len(res["m6"]["visited"])
     if res.get("m7", {}).get("ok"):
@@ -182,10 +171,7 @@ def result_tables(data, res):
             if m3c.get(c["link"], {}).get("ok") else None,
         } for c in m4["cuts"]])
     if res.get("m5", {}).get("ok"):
-        t["M5_energie"] = pd.DataFrame(
-            res["m5"]["per_period"]
-        ).round(2)
-
+        t["M5_energie"] = pd.DataFrame(res["m5"]["per_period"]).round(2)
     if res.get("m3", {}).get("ok"):
         t["M3_periodes"] = pd.DataFrame(res["m3"]["by_period"]).round(2)
     return t
