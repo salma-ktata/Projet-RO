@@ -2,6 +2,7 @@
 import streamlit as st
 
 from core import charts
+from core.data import with_total_demand
 from core.m1_sites import solve_m1
 from core.pipeline import result_tables
 from core.standalone import with_params
@@ -74,7 +75,7 @@ def page():
 
     if go:
         d = with_params(data, budget_kdt=ss["w_" + budget_key], overbooking=ss["w_" + over_key])
-        m1 = solve_m1(d, demand_mult=ss.w_m1_demand, closed_sites=list(ss.w_m1_closed))
+        m1 = solve_m1(with_total_demand(d), demand_mult=ss.w_m1_demand, closed_sites=list(ss.w_m1_closed))
         ss.alone["m1"] = {"data": d, "for": data, "closed": list(ss.w_m1_closed),
                           "demand": ss.w_m1_demand,
                           "res": {"name": "M1 seul", "error": None, "m1": m1}}

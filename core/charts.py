@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 from branca.element import MacroElement, Template
 
 from . import theme as th
+from .data import demand_columns
 from .theme import num
 
 # ====================================================================== carte
@@ -91,7 +92,7 @@ def network_map(data, res=None, closed_sites=()):
     for z in data.zones.itertuples():
         site = assign.get(z.zone_id)
         covered = site is not None or not solved
-        demand = (z.dem_voice + z.dem_video + z.dem_data) / 1000
+        demand = sum(getattr(z, c, 0) for c in demand_columns(data.services)) / 1000
         status = ("" if not solved else
                   f"Servie par {site}" if site else "Non couverte")
         folium.CircleMarker(

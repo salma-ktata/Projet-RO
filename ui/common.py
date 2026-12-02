@@ -137,6 +137,7 @@ COLUMNS = {
     "revenue_per_gbps": ("Revenu (DT/Gbps)", "revenue_per_gbps"),
     "min_ratio": ("Part minimale servie", "min_ratio, entre 0 et 1"),
     "period": ("Période", "period"), "load_factor": ("Facteur de charge", "load_factor"),
+    "energy_price_dt_kwh": ("Prix de l'électricité (DT/kWh)", "energy_price_dt_kwh (M5)"),
 }
 
 

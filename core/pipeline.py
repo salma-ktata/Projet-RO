@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
+from .data import with_total_demand
+
 from .m1_sites import solve_m1
 from .m2_fibre import solve_m2
 from .m3_bandwidth import solve_m3
@@ -67,7 +69,7 @@ def m3_under_cuts(data, m1, net, links, demand_mult=1.0):
 def run(data, sc=Scenario()):
     """Lance les 4 modules ; la sortie de chaque module est l'entree du suivant."""
     res = {"name": sc.name, "error": None}
-    res["m1"] = solve_m1(data, demand_mult=sc.demand_mult, budget_mult=sc.budget_mult,
+    res["m1"] = solve_m1(with_total_demand(data), demand_mult=sc.demand_mult, budget_mult=sc.budget_mult,
                          closed_sites=sc.closed_sites)
     if not res["m1"]["ok"]:
         res["error"] = res["m1"]["message"]

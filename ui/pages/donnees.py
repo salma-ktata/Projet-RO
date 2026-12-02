@@ -4,7 +4,8 @@ import os
 import streamlit as st
 
 from core import charts
-from core.data import Data, check, load_excel, load_folder, load_json, save_folder, to_excel
+from core.data import (Data, check, load_csv, load_excel, load_folder, load_json, save_folder,
+                       to_excel)
 from core.theme import num
 
 from ..common import (ROOT, column_config, flash, page_header, replace_data, show_map,
@@ -23,18 +24,47 @@ def page():
         left, right = st.columns([3, 2], gap="large")
         with left:
             st.markdown("**Importer**")
-            file = st.file_uploader("Classeur Excel (une feuille par table) ou fichier JSON",
-                                    type=["xlsx", "json"])
-            if st.button("Importer", disabled=file is None):
+            files = st.file_uploader(
+                "Classeur Excel (une feuille par table), fichier JSON, ou fichiers CSV",
+                type=["xlsx", "json", "csv"], accept_multiple_files=True,
+                key=f"upload_{ss.version}_{ss.get('upload_n', 0)}",
+                help="Excel ou JSON : toutes les tables. CSV : un fichier par table, nommé "
+                     "comme elle (zones.csv, sites.csv, fibre_links.csv, services.csv, "
+                     "periods.csv) ; seules ces tables sont remplacées.")
+            csv = [f for f in files if f.name.lower().endswith(".csv")]
+            if files:                       # nouveaux fichiers : l'ancien refus disparait
+                ss.pop("import_error", None)
+            if st.button("Importer", disabled=not files):
+                names = ", ".join(f.name for f in files)
+                failed = None
                 try:
-                    new = load_excel(file) if file.name.endswith("xlsx") else load_json(file)
-                    replace_data(new, f"Import ({file.name})")
-                    flash(f"{file.name} importé et vérifié.")
+                    if csv and len(csv) < len(files) or not csv and len(files) > 1:
+                        failed = ("Importez soit un classeur Excel, soit un fichier JSON, soit "
+                                  "un ou plusieurs fichiers CSV (pas un mélange).")
+                    else:
+                        file = files[0]
+                        new = (load_csv(csv, data) if csv else
+                               load_excel(file) if file.name.lower().endswith("xlsx") else
+                               load_json(file))
                 except ValueError as err:
-                    show_problems(err)
+                    failed = err
                 except Exception as err:
-                    st.error(f"Import impossible : {err}. Vérifiez que le fichier suit le "
-                             "format attendu (une feuille ou une clé par table).")
+                    failed = (f"Import impossible : {err}. Vérifiez que le fichier suit le format "
+                              "attendu (une feuille, une clé ou un fichier CSV par table).")
+                if failed is None:
+                    replace_data(new, f"Import ({names})")
+                    flash(f"{names} importé et vérifié.")
+                # fichier refuse : le message reste affiche, la zone d'import est videe
+                ss.import_error = (names, failed)
+                ss.upload_n = ss.get("upload_n", 0) + 1
+                st.rerun()
+            if ss.get("import_error"):
+                names, failed = ss.import_error
+                st.caption(f"Fichier refusé : {names}")
+                if isinstance(failed, str):
+                    st.error(failed)
+                else:
+                    show_problems(failed)
         with right:
             st.markdown("**Exporter et sauvegarder**")
             st.download_button("Télécharger les données (Excel)", to_excel(data.tables),
@@ -71,6 +101,8 @@ def page():
 
     with tab_dem:
         st.markdown("**Zones de demande** · demande de pointe en Mbps")
+        st.caption("Un service ajouté dans la table Services (ex. iot) demande une colonne "
+                   "dem_<service> (ex. dem_iot) dans les zones : importez-la avec un fichier.")
         editor("zones", 320)
         c1, c2 = st.columns(2, gap="large")
         with c1:
@@ -83,6 +115,8 @@ def page():
         st.markdown("**Sites candidats**")
         editor("sites", 320)
         st.markdown("**Liens fibre possibles** · u et v : site_id ou CORE")
+        st.caption("Les liens ne sont pas créés automatiquement : un site ajouté doit avoir au "
+                   "moins un lien (deux pour que M4 puisse le sécuriser contre une coupure).")
         editor("fibre_links", 320)
     with tab_par:
         p = data.params

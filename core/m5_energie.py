@@ -64,7 +64,7 @@ def solve_m5(data, m1, demand_mult=1.0, **override):
             "message": "Colonnes energetiques manquantes dans periods.csv.",
         }
 
-    demand_columns = ["dem_voice", "dem_video", "dem_data"]
+    demand_columns = ["dem_" + str(s) for s in data.services.service]   # un par service
     if not set(demand_columns).issubset(zones.columns):
         return {
             "ok": False,

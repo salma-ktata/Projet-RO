@@ -1,4 +1,4 @@
-"""Chargement des donnees : dossier de CSV, classeur Excel ou fichier JSON."""
+"""Chargement des donnees : dossier de CSV, fichiers CSV, classeur Excel ou fichier JSON."""
 import io
 import json
 import os
@@ -41,11 +41,11 @@ ID_COLUMN = {
 #   ">=0" positif ou nul, ">0" strictement positif, "num" numerique,
 #   "01" valeur 0 ou 1, "[0,1]" entre 0 et 1
 VALUE_RULES = [
-    ("zones", "lat", "num"), ("zones", "lon", "num"),
+    ("zones", "lat", "lat"), ("zones", "lon", "lon"),
     ("zones", "population_k", ">=0"), ("zones", "critical", "01"),
     ("zones", "dem_voice", ">=0"), ("zones", "dem_video", ">=0"),
     ("zones", "dem_data", ">=0"),
-    ("sites", "lat", "num"), ("sites", "lon", "num"),
+    ("sites", "lat", "lat"), ("sites", "lon", "lon"),
     ("sites", "cost_kdt", ">=0"), ("sites", "capacity_gbps", ">0"),
     ("sites", "radius_km", ">0"),
     ("fibre_links", "length_km", ">0"),
@@ -59,6 +59,8 @@ RULE_TEXT = {
     ">0": "doit être strictement positif",
     "01": "doit valoir 0 ou 1",
     "[0,1]": "doit être compris entre 0 et 1",
+    "lat": "doit être une latitude (entre -90 et 90)",
+    "lon": "doit être une longitude (entre -180 et 180)",
 }
 
 # Parametres numeriques (params.json) qui doivent etre > 0
@@ -83,6 +85,24 @@ class Data:
         self.links = tables["fibre_links"]
         self.services = tables["services"]
         self.periods = tables["periods"]
+
+
+def demand_columns(services):
+    """Colonnes de demande de la table zones : une par service (dem_<service>)."""
+    return ["dem_" + str(s) for s in services.service]
+
+
+def with_total_demand(data):
+    """Donnees pour M1, qui additionne dem_voice + dem_video + dem_data : ces trois colonnes
+    sont remplacees par la demande totale des services de la table services (un service
+    ajoute est alors compte, un service retire ne l'est plus). M1 n'est pas modifie."""
+    cols = demand_columns(data.services)
+    if sorted(cols) == ["dem_data", "dem_video", "dem_voice"]:
+        return data
+    zones = data.zones.copy()
+    zones["dem_data"] = zones[cols].sum(axis=1)
+    zones["dem_voice"] = zones["dem_video"] = 0.0
+    return Data({**data.tables, "zones": zones}, data.params)
 
 
 class DataError(ValueError):
@@ -165,8 +185,10 @@ def check(tables, params=None):
         if len(dup):
             problems.append(f"Table '{name}' : '{col}' en double : {_ids(dup)}")
 
-    # 3) valeurs numeriques
-    for name, col, rule in VALUE_RULES:
+    # 3) valeurs numeriques (dont la demande des services ajoutes : dem_<service>)
+    extra = [("zones", c, ">=0") for c in demand_columns(tables["services"])
+             if c in tables["zones"].columns and c not in ("dem_voice", "dem_video", "dem_data")]
+    for name, col, rule in VALUE_RULES + extra:
         df = tables[name]
         num = pd.to_numeric(df[col], errors="coerce")
         bad = num.isna()
@@ -178,6 +200,10 @@ def check(tables, params=None):
             bad |= ~num.isin([0, 1])
         elif rule == "[0,1]":
             bad |= (num < 0) | (num > 1)
+        elif rule == "lat":
+            bad |= num.abs() > 90
+        elif rule == "lon":
+            bad |= num.abs() > 180
         if bad.any():
             labels = [lab for lab, b in zip(_row_labels(df, name), bad) if b]
             problems.append(f"Table '{name}' : '{col}' {RULE_TEXT[rule]} "
@@ -197,6 +223,13 @@ def check(tables, params=None):
                      for lid, val in zip(unknown.link_id, unknown[end])]
             problems.append(f"Table 'fibre_links' : extrémité '{end}' inconnue, "
                             f"ce doit être un site_id ou 'CORE' : {_ids(pairs)}")
+    linked = set(links.u.astype(str)) | set(links.v.astype(str))
+    alone = [j for j in tables["sites"].site_id.astype(str) if j not in linked]
+    if alone:
+        problems.append(f"Table 'sites' : aucun lien fibre possible pour {_ids(alone)}. Les liens "
+                        "ne sont pas créés automatiquement : ajoutez dans 'fibre_links' au moins "
+                        "un lien (u = le site, v = un autre site ou CORE), deux pour que M4 "
+                        "puisse le sécuriser")
     loops = links[links.u.astype(str) == links.v.astype(str)]
     if len(loops):
         problems.append(f"Table 'fibre_links' : lien qui relie un noeud à lui-même : "
@@ -247,6 +280,33 @@ def load_excel(file):
 
     check(tables, params)
     return Data(tables, params)
+
+
+def read_csv(file):
+    """Un fichier CSV : separateur , ou ; (Excel en francais : ; et virgule decimale)."""
+    raw = file.read()
+    text = raw.decode("utf-8-sig") if isinstance(raw, bytes) else raw
+    first = text.splitlines()[0] if text.strip() else ""
+    sep = ";" if first.count(";") > first.count(",") else ","
+    return pd.read_csv(io.StringIO(text), sep=sep, decimal="," if sep == ";" else ".")
+
+
+def load_csv(files, base):
+    """Fichiers CSV nommes comme les tables (zones.csv, sites.csv...) : ils remplacent ces
+    tables ; les autres tables et les parametres restent ceux de base (donnees actuelles)."""
+    tables = dict(base.tables)
+    problems = []
+    for file in files:
+        name = os.path.splitext(os.path.basename(file.name))[0]
+        if name not in TABLES:
+            problems.append(f"Fichier '{file.name}' : le nom doit être celui d'une table ("
+                            + ", ".join(t + ".csv" for t in TABLES) + ")")
+            continue
+        tables[name] = read_csv(file)
+    if problems:
+        raise DataError(problems)
+    check(tables, base.params)
+    return Data(tables, base.params)
 
 
 def load_json(file):

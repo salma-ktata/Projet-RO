@@ -78,9 +78,14 @@ indique que la licence limitée est dépassée ou que la capacité des liens est
 
 - **Accueil** : description du problème et enchaînement M1 → M2 → M4 → M3 (avec M5, M6 et M7
   en modules complémentaires).
-- **Données** : import d'un classeur Excel (une feuille par table) ou d'un fichier JSON, export Excel,
+- **Données** : import d'un classeur Excel (une feuille par table), d'un fichier JSON ou de fichiers
+  CSV, export Excel,
   tables modifiables (demande, réseau), paramètres modifiables (budget, surréservation, coût de la fibre,
   capacité d'un lien) et aperçu du réseau sur la carte.
+  - Import : un classeur Excel ou un fichier JSON remplace toutes les tables (le JSON peut aussi
+    contenir les paramètres, l'Excel garde ceux de `data/`). Des fichiers CSV nommés comme les
+    tables (`zones.csv`, `sites.csv`...) ne remplacent que ces tables ; séparateur `,` ou `;`
+    (avec virgule décimale, comme un CSV enregistré par Excel en français).
   - Les modifications ne sont prises en compte qu'après « Enregistrer les modifications »,
     « Appliquer les paramètres » ou « Importer ». Elles restent alors valables sur toutes les pages,
     jusqu'à la fermeture ou au rechargement de la page du navigateur.
@@ -125,11 +130,22 @@ indique que la licence limitée est dépassée ou que la capacité des liens est
     chaîne de référence.
 Les données sont vérifiées à chaque import et avant chaque calcul ou sauvegarde (`check()` dans
 `core/data.py`) : colonnes, identifiants uniques, extrémités des liens existantes, valeurs positives,
-bornes. Les erreurs sont listées en français avec la table et les identifiants concernés.
+bornes (dont latitude et longitude), au moins un lien fibre par site. Les erreurs sont listées en
+français avec la table et les identifiants concernés.
+
+- **Ajouter un site** : les liens fibre ne sont pas créés automatiquement. Il faut ajouter dans
+  `fibre_links` au moins un lien depuis ce site (vers un autre site ou `CORE`), sinon les données
+  sont refusées ; avec un seul lien, M4 ne peut pas le sécuriser contre la coupure de ce lien
+  (choisir alors la protection *Aucune*), il en faut deux.
+- **Ajouter un service** (ex. `iot`) : une ligne dans `services` et une colonne `dem_iot`
+  (demande en Mbps) dans `zones`, sinon les données sont refusées. M1 (charge des sites),
+  M3, M4 et M5 tiennent compte de tous les services de la table. Une nouvelle colonne ne peut
+  pas être créée dans les tableaux de l'interface : passer par un import.
 
 ## Données (`data/`)
 
-- `zones.csv` : zones de demande (population, zone critique, demande voix/vidéo/internet en Mbps)
+- `zones.csv` : zones de demande (population, zone critique, demande voix/vidéo/internet en Mbps,
+  une colonne `dem_<service>` par service)
 - `sites.csv` : sites candidats (coût, capacité radio, rayon de couverture)
 - `fibre_links.csv` : liens fibre possibles (extrémités, longueur)
 - `services.csv` : revenu par Gbps et qualité de service minimale
