@@ -59,7 +59,7 @@ def page_result(key):
     return None
 
 
-def pick_source(page, sources):
+def pick_source(page, sources, label="Entrées"):
     """Choix de la source des entrees d'une page « Modules ».
 
     sources : liste de (cle, libelle, entrees), la premiere etant la chaine de reference ;
@@ -71,7 +71,7 @@ def pick_source(page, sources):
     key = kept(f"{page}_src", sources[0][0])
     if ss[key] not in available:
         ss[key] = sources[0][0]
-    st.radio("Entrées", list(available), format_func=lambda k: available[k][0], key=key,
+    st.radio(label, list(available), format_func=lambda k: available[k][0], key=key,
              horizontal=True)
     keep(f"{page}_src")
     missing = [label for k, label, inputs in sources if inputs is None]

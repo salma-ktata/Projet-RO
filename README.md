@@ -124,8 +124,9 @@ indique que la licence limitée est dépassée ou que la capacité des liens est
     capacité d'un lien.
   - **M4** : réseau à sécuriser (liens), niveau de protection (dont une part personnalisée),
     coût de la fibre, capacité d'un lien, M3 relancé ou non après chaque coupure.
-  - **M3** : réseau (M2, M2 + M4 ou liens choisis), coupure d'un lien, demande, services et
-    périodes modifiables.
+  - **M3** : un seul choix « Réseau fibre » (chaîne de référence avec ou sans les liens de secours
+    de M4, résultat de la page M2 ou de la page M4, ou liens choisis), coupure d'un lien, demande,
+    services et périodes modifiables.
   - **M5** : consommation au repos et par Gbps, capacité, puissance et rendement des batteries
     (valeurs par défaut : section `energy` de `params.json`). M5 peut partir de la chaîne de
     référence ou du résultat de la page M1 (avec la demande choisie sur M1).

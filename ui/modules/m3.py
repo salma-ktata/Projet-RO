@@ -36,9 +36,6 @@ def hint(res, sc, data):
             "min_ratio des services (Données, onglet Demande) ou augmentez la capacité d'un lien.")
 
 
-NETWORKS = {"m2": "Réseau de M2", "secure": "Réseau sécurisé (M2 + M4)", "custom": "Liens choisis"}
-
-
 def page():
     """M3 seul : sites et zones de M1, reseau de M2 (ou M2 + M4) ; une coupure est possible."""
     data = ss.data
@@ -48,24 +45,34 @@ def page():
         st.error("La chaîne de référence n'atteint pas M3 sur les données actuelles : "
                  + (ref["error"] or "") + " Corrigez d'abord les données ou testez M1 et M2.")
         return
-    src, source, changed = pick_source("m3", [
-        ("ref", "Chaîne de référence", ref),
-        ("m2", "Résultat de la page M2", page_result("m2")),
-        ("m4", "Résultat de la page M4", page_result("m4"))])
-    inputs = source if src == "ref" else source["res"]
+    # un seul choix : le reseau fibre (et la chaine ou la page dont il vient)
+    ref_secure = ref.get("m4", {}).get("ok")
+    sources = ([("ref", "Chaîne de référence : M2 + M4", ref),
+                ("ref_m2", "Chaîne de référence : M2 seul", ref)] if ref_secure else
+               [("ref_m2", "Chaîne de référence : M2", ref)])
+    sources += [("m2", "Résultat de la page M2", page_result("m2")),
+                ("m4", "Résultat de la page M4 (M2 + M4)", page_result("m4")),
+                ("custom", "Liens choisis", ref)]
+    src, source, changed = pick_source("m3", sources, label="Réseau fibre")
+    from_ref = src in ("ref", "ref_m2", "custom")
+    inputs = source if from_ref else source["res"]
     m1, m2, m4 = inputs["m1"], inputs["m2"], inputs.get("m4") or {}
-    demand = 1.0 if src == "ref" else source["demand"]
+    demand = 1.0 if from_ref else source["demand"]
     secure = list(m2["built"]) + list(m4.get("added", [])) if m4.get("ok") else list(m2["built"])
-    origin = {"ref": "de la chaîne de référence",
-              "m2": "de la page M2 (sans liens de secours)",
-              "m4": "de la page M4"}[src]
-    if src != "ref":
+    use_secure = src in ("ref", "m4", "custom") and m4.get("ok")
+    default_links = secure if use_secure else list(m2["built"])
+    origin = {"ref": f"le réseau sécurisé de la chaîne de référence (<b>M2 + M4</b>, {len(secure)} liens)",
+              "ref_m2": f"le réseau de <b>M2</b> de la chaîne de référence ({len(m2['built'])} liens, "
+                        "sans liens de secours)",
+              "m2": f"le réseau de la page <b>M2</b> ({len(m2['built'])} liens, sans liens de secours)",
+              "m4": f"le réseau sécurisé de la page <b>M4</b> (<b>M2 + M4</b>, {len(secure)} liens)",
+              "custom": "les liens choisis ci-dessous (au départ : le réseau sécurisé de la chaîne "
+                        "de référence)"}[src]
+    if not from_ref:
         origin += f", partie de la {source['origin']} (demande {factor(demand)})"
-    network_text = (f"<b>M2</b> ({len(m2['built'])} liens) ou <b>M2 + M4</b> ({len(secure)} liens)"
-                    if m4.get("ok") else f"<b>M2</b> ({len(m2['built'])} liens)")
     from_upstream(SPEC, f"Entrées venant de <b>M1</b> (sites ouverts et zones de chaque site) et "
-                        f"du réseau fibre : {network_text}, ici ceux {origin}. Coupez un lien pour "
-                        "voir ce que M3 peut encore servir, ou modifiez les services et les périodes.")
+                        f"du réseau fibre : ici {origin}. Coupez un lien pour voir ce que M3 peut "
+                        "encore servir, ou modifiez les services et les périodes.")
     ends = data.links.set_index("link_id")[["u", "v"]].apply(tuple, axis=1).to_dict()
 
     # services et periodes modifiables : repartent des donnees quand elles changent
@@ -73,38 +80,32 @@ def page():
         ss.m3_tables = {"services": data.services, "periods": data.periods}
         ss.m3_tables_for, ss.m3_editor = data, ss.get("m3_editor", 0) + 1
 
-    networks = {k: v for k, v in NETWORKS.items() if k != "secure" or m4.get("ok")}
     chosen_key = f"m3_links_{id(data)}"
-    if changed:   # nouvelle source : reseau, liens choisis et demande repartent de cette source
-        for name, value in (("m3_net", "secure" if m4.get("ok") else "m2"),
-                            (chosen_key, secure), ("m3_demand", demand)):
+    if changed:   # nouvelle source : liens choisis et demande repartent de cette source
+        for name, value in ((chosen_key, default_links), ("m3_demand", demand)):
             ss.pop("w_" + name, None)
             ss["keep_" + name] = value
-    if ss.get("w_m3_net", ss.get("keep_m3_net")) not in networks:
-        ss.pop("w_m3_net", None)
-        ss["keep_m3_net"] = "m2"
 
     with st.container(border=True):
-        c = st.columns([1.3, 1.6, 1], gap="medium")
-        c[0].radio("Réseau fibre", list(networks), format_func=networks.get,
-                   key=kept("m3_net", "secure" if m4.get("ok") else "m2"))
-        if ss.w_m3_net == "custom":
-            c[1].multiselect("Liens du réseau", list(ends),
-                             format_func=lambda e: f"{e} · {ends[e][0]}–{ends[e][1]}",
-                             key=kept(chosen_key, secure))
+        if src == "custom":
+            st.multiselect("Liens du réseau", list(ends),
+                           format_func=lambda e: f"{e} · {ends[e][0]}–{ends[e][1]}",
+                           key=kept(chosen_key, default_links))
             keep(chosen_key)
-        links = {"m2": list(m2["built"]), "secure": secure}.get(
-            ss.w_m3_net, ss.get("w_" + chosen_key, secure))
+            links = list(ss["w_" + chosen_key])
+        else:
+            links = default_links
+        c = st.columns([1.6, 1], gap="medium")
         cut_options = ["Aucun"] + list(links)
         if ss.get("w_m3_cut") not in cut_options:
             ss.pop("w_m3_cut", None)
             ss["keep_m3_cut"] = "Aucun"
-        c[1].selectbox("Couper un lien", cut_options,
+        c[0].selectbox("Couper un lien", cut_options,
                        format_func=lambda e: e if e == "Aucun" else f"{e} · {ends[e][0]}–{ends[e][1]}",
                        key=kept("m3_cut", "Aucun"))
-        c[2].select_slider("Demande", [round(0.5 + 0.1 * i, 1) for i in range(12)],
+        c[1].select_slider("Demande", [round(0.5 + 0.1 * i, 1) for i in range(12)],
                            format_func=factor, key=kept("m3_demand", 1.0))
-        keep("m3_net", "m3_cut", "m3_demand")
+        keep("m3_cut", "m3_demand")
         with st.expander("Services et périodes (modifiables pour ce test)"):
             e1, e2 = st.columns(2, gap="large")
             n = ss.m3_editor
