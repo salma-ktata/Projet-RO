@@ -266,6 +266,38 @@ h1 {{ letter-spacing: -0.015em; }}
                 vertical-align: top; }}
 .np-table .badge, .np-badge {{ display: inline-block; font-weight: 700; font-size: 13px; color: #fff;
                     border-radius: 3px; padding: 2px 8px; }}
+/* accueil : bandeau, cartes, etapes */
+.np-hero {{ display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 28px;
+            align-items: center; border-radius: 10px; padding: 34px 40px; color: #fff;
+            background: radial-gradient(circle at 85% 20%, #1D8591 0%, transparent 55%),
+                        linear-gradient(135deg, #0A5961 0%, {th.PRIMARY} 45%, #164E7E 100%);
+            margin-bottom: 1.1rem; }}
+.np-hero-brand {{ display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700;
+                  letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.92; }}
+.np-hero-logo {{ display: inline-flex; background: #fff; border-radius: 6px; padding: 4px; }}
+.np-hero-logo img {{ width: 22px; height: 22px; }}
+.np-hero h1 {{ color: #fff; font-size: 2.15rem; line-height: 1.2; margin: 14px 0 12px;
+               padding: 0; letter-spacing: -0.02em; }}
+.np-hero p {{ font-size: 16px; line-height: 1.6; margin: 0; color: #E3F0F1; max-width: 720px; }}
+.np-hero-chips {{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }}
+.np-hero-chips span {{ font-size: 13px; font-weight: 600; border: 1px solid rgba(255,255,255,0.35);
+                       background: rgba(255,255,255,0.1); border-radius: 20px; padding: 3px 12px; }}
+.np-hero-art img {{ width: 100%; height: 260px; display: block; }}
+@media (max-width: 1000px) {{ .np-hero {{ grid-template-columns: 1fr; }}
+                              .np-hero-art {{ display: none; }} }}
+.np-section {{ font-size: 1.3rem; font-weight: 700; color: {th.TEXT}; margin: 1.8rem 0 0.7rem;
+               letter-spacing: -0.01em; }}
+.np-feature h3 {{ font-size: 1.05rem; margin: 0 0 6px; padding: 0; color: {th.PRIMARY}; }}
+.np-feature p {{ font-size: 14.5px; line-height: 1.55; color: {th.TEXT_2}; margin: 0; }}
+.np-steps {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }}
+.np-step {{ display: flex; gap: 14px; align-items: flex-start; background: {th.BG_2};
+            border-radius: 8px; padding: 16px 18px; }}
+.np-step .n {{ flex: none; width: 32px; height: 32px; border-radius: 50%; background: {th.PRIMARY};
+               color: #fff; font-weight: 700; display: grid; place-items: center; }}
+.np-step b {{ font-size: 15px; color: {th.TEXT}; }}
+.np-step p {{ font-size: 14px; line-height: 1.5; color: {th.TEXT_2}; margin: 3px 0 0; }}
+.np-foot {{ font-size: 13px; color: {th.TEXT_2}; text-align: center; margin: 2rem 0 0.5rem;
+            padding-top: 14px; border-top: 1px solid {th.BORDER}; }}
 /* onglets et navigation */
 [data-testid="stTab"] p {{ font-size: 15.5px; font-weight: 600; }}
 [data-testid="stSidebarNav"] a span {{ font-size: 15px; }}

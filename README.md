@@ -76,8 +76,9 @@ indique que la licence limitée est dépassée ou que la capacité des liens est
 
 ## Interface
 
-- **Accueil** : description du problème et enchaînement M1 → M2 → M4 → M3 (avec M5, M6 et M7
-  en modules complémentaires).
+- **Accueil** : présentation de l'application, ce que permet chaque page, les trois étapes
+  d'utilisation, puis en bas les modules : enchaînement M1 → M2 → M4 → M3 (avec M5, M6 et M7
+  en modules complémentaires) et tableau des modèles.
 - **Données** : import d'un classeur Excel (une feuille par table), d'un fichier JSON ou de fichiers
   CSV, export Excel,
   tables modifiables (demande, réseau), paramètres modifiables (budget, surréservation, coût de la fibre,
