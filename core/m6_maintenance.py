@@ -40,7 +40,7 @@ def solve_m6(data, m1, m3=None, **override):
     m.Params.OutputFlag = 0
     x = m.addVars(km.keys(), vtype=GRB.BINARY, name="x")   # 1 si le technicien va de i a j
     y = m.addVars(S, vtype=GRB.BINARY, name="y")           # 1 si le site j est visite
-    u = m.addVars(S, lb=1, ub=n - 1, name="u")             # rang de visite (MTZ)
+    u = m.addVars(S, lb=1, ub=n - 1, vtype=GRB.INTEGER, name="u")   # rang de visite (MTZ)
 
     # objectif : priorite des sites visites (le petit terme prefere la tournee la plus courte)
     m.setObjective(gp.quicksum(w[j] * y[j] for j in S) - 0.001 * x.prod(km), GRB.MAXIMIZE)
