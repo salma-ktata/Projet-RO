@@ -1,17 +1,68 @@
 """Page Optimisation : la chaine complete M1 -> M2 -> M4 -> M3 pour un scenario."""
+import dataclasses
 import time
 
 import streamlit as st
 
 from core import charts
 from core import theme as th
+from core import m5_energie, m6_maintenance, m7_extension
 from core.data import to_excel
-from core.pipeline import PROTECTION, Scenario, result_tables, run
+from core.pipeline import PRESETS, PROTECTION, Scenario, result_tables, run
 from core.theme import num, pct
 
-from ..common import (PAGES, View, card, factor, kept, keep, kpi_row, note, page_header,
-                      show_map, ss, status_line)
+from ..common import (PAGES, View, card, data_key, factor, kept, keep, kpi_row, note,
+                      page_header, show_map, ss, status_line)
 from ..modules import MODULES
+from ..modules.m5 import INPUTS as M5_INPUTS
+
+# reglages des modules complementaires dans un scenario :
+# module -> (titre, section de params.json, valeurs par defaut du modele,
+#            [(cle, libelle, min, max, pas)])
+OPTIONS = {
+    "m5": ("M5 · Énergie", "energy", m5_energie.DEFAULTS,
+           [(k, *v) for k, v in M5_INPUTS.items()]),
+    "m6": ("M6 · Maintenance", "maintenance", m6_maintenance.DEFAULTS,
+           [("workday_h", "Durée de la journée (h)", 0.5, 24.0, 0.5),
+            ("visit_h", "Durée d'une visite (h)", 0.0, 4.0, 0.25)]),
+    "m7": ("M7 · Extension", "expansion", m7_extension.DEFAULTS,
+           [("growth_pct", "Croissance de la demande (% par an)", 0.0, 100.0, 1.0),
+            ("budget_kdt_per_year", "Budget annuel (kDT)", 0.0, 1000.0, 10.0)]),
+}
+
+
+def option_inputs(data):
+    """Champs des modules complementaires ; renvoie {module: {cle: valeur}} pour Scenario."""
+    keys = {}
+    with st.expander("Modules complémentaires (M5, M6, M7) : batteries, journée du technicien, "
+                     "croissance de la demande"):
+        st.caption("Valeurs par défaut : params.json. Elles s'appliquent à ce scénario "
+                   "seulement.")
+        cols = st.columns(len(OPTIONS), gap="large")
+        for col, (mod, (title, section, defaults, fields)) in zip(cols, OPTIONS.items()):
+            p = {**defaults, **data.params.get(section, {})}
+            col.markdown(f"**{title}**")
+            for name, label, lo, hi, step in fields:
+                keys[mod, name] = data_key(f"opt_{mod}_{name}")
+                col.number_input(label, lo, hi, step=step,
+                                 key=kept(keys[mod, name], min(max(float(p[name]), lo), hi)))
+    keep(*keys.values())
+    options = {}
+    for (mod, name), key in keys.items():
+        options.setdefault(mod, {})[name] = ss["w_" + key]
+    return options
+
+
+def add_to_comparison(sc):
+    """Garde le scenario pour la page Comparer (jusqu'au rechargement de la page)."""
+    if sc.name in {s.name for s in PRESETS}:
+        sc = dataclasses.replace(sc, name=sc.name + " (perso)")
+    ss.custom_scenarios = [s for s in ss.custom_scenarios if s.name != sc.name] + [sc]
+    chosen = ss.get("w_chosen", ss.get("keep_chosen"))
+    if chosen is not None and sc.name not in chosen:   # coche dans la page Comparer
+        ss.keep_chosen = list(chosen) + [sc.name]
+        ss.pop("w_chosen", None)
+    return sc.name
 
 
 def failure_hint(res, sc, data):
@@ -116,9 +167,10 @@ def page():
                              "lien fibre. Les zones critiques sont toujours garanties à 100 %. "
                              "QoS minimale de M3 : la part minimale de chaque service (M3 reste "
                              "faisable après toute coupure).")
-        go = c2[2].button("Lancer " + " → ".join(s.code for s in MODULES), type="primary",
-                          width="stretch")
+        go = c2[2].button("Lancer l'optimisation", type="primary", width="stretch",
+                          help="Résout " + " → ".join(s.code for s in MODULES))
         keep("name", "demand", "budget", "fibre", "closed", "protection")
+        options = option_inputs(data)
         p = data.params
         st.caption(
             f"Budget des sites {num(p['budget_kdt'] * ss.w_budget, unit='kDT')} · "
@@ -128,7 +180,8 @@ def page():
 
     if go:
         sc = Scenario(ss.w_name.strip() or "Mon scénario", ss.w_demand, ss.w_budget,
-                      ss.w_fibre, list(ss.w_closed), protection=ss.w_protection)
+                      ss.w_fibre, list(ss.w_closed), protection=ss.w_protection,
+                      options=options)
         with st.spinner("Résolution de " + ", ".join(s.code for s in MODULES) + "…"):
             t0 = time.perf_counter()
             res = run(data, sc)
@@ -147,6 +200,12 @@ def page():
         st.error(failure_hint(res, sc, rd))
     kpi_cards(res, rd)
     solve_status(res)
+    c = st.columns([2, 3], vertical_alignment="center")
+    if c[0].button(f"Ajouter « {res['name']} » à la comparaison", width="stretch"):
+        name = add_to_comparison(sc)
+        ss.added_msg = f"« {name} » ajouté : il apparaît dans la page Comparer."
+    if ss.get("added_msg"):
+        c[1].success(ss.pop("added_msg"))
 
     tables = result_tables(rd, res)
     view = View(rd, res, tables, key="opt", protection_label=PROTECTION[sc.protection][0],

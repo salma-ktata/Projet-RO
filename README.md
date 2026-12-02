@@ -96,6 +96,11 @@ indique que la licence limitée est dépassée ou que la capacité des liens est
 - **Optimisation** : choix d'un scénario (demande, budget, coût de la fibre, sites en panne,
   protection contre les coupures), indicateurs, carte, et résultats de M1, M2, M4, M3, M5, M6 et M7
   (graphiques, tableaux, valeurs duales). Export Excel.
+  - Section *Modules complémentaires* : batteries (M5), journée du technicien et durée d'une
+    visite (M6), croissance de la demande et budget annuel (M7) pour ce scénario (par défaut :
+    `params.json`).
+  - « Ajouter à la comparaison » : le scénario lancé (avec ces réglages) apparaît dans la page
+    Comparer, à côté des scénarios prédéfinis, jusqu'au rechargement de la page.
   - Protection (M4) : *QoS minimale de M3* (par défaut : zones critiques à 100 %, autres zones à
     la part minimale de chaque service), *Trafic total*, *Zones critiques seules* ou *Aucune*.
   - Onglet M4 : liens de secours, trafic acheminable après chaque coupure (avant / après M4),
@@ -106,8 +111,10 @@ indique que la licence limitée est dépassée ou que la capacité des liens est
   - Onglet M7 : plan d'extension par année (sites, capacité ajoutée, coût, trafic perdu) et
     revenu de M3 la dernière année, sans puis avec les nouvelles capacités.
 - **Comparer des scénarios** : indicateurs de plusieurs scénarios et écarts par rapport à une référence
-  (dont *Protection totale*, *Zones critiques seules* et *Sans protection*), dont le coût de
-  l'énergie (M5), le nombre de sites visités (M6) et le coût de l'extension (M7).
+  (dont *Protection totale*, *Zones critiques seules*, *Sans protection*, *Batteries 80 kWh*,
+  *Journée de 6 h* et *Croissance 25 %/an*), dont le coût de l'énergie (M5), le nombre de sites
+  visités (M6) et le coût de l'extension (M7). Les scénarios ajoutés depuis la page Optimisation
+  s'y ajoutent (bouton « Retirer vos scénarios » pour les enlever).
 - **Modules** (une page par module, pour le tester seul) : chaque page part des entrées de la chaîne
   de référence, que l'on peut modifier, puis résout seulement ce module. Option « Entrées » : M2 peut
   partir du résultat de la page M1, M4 de celui de la page M2, M3 de celui de la page M2 ou M4, pour

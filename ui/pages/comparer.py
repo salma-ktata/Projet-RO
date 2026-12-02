@@ -1,4 +1,6 @@
 """Page Comparer : indicateurs de plusieurs scenarios et ecarts par rapport a une reference."""
+import dataclasses
+
 import pandas as pd
 import streamlit as st
 
@@ -31,7 +33,7 @@ KPI_LABELS = {
     "Sites visites (maintenance)": ("Sites visités (maintenance)", 0, ""),
     "Cout extension (kDT)": ("Coût de l'extension", 0, "kDT"),
 }
-SCENARIO_LABELS = {"Reference": "Référence"}
+SCENARIO_LABELS = {"Reference": "Référence", "Journee de 6 h": "Journée de 6 h"}
 
 
 def kpi_label(key):
@@ -47,7 +49,12 @@ def page():
     data = ss.data
     page_header("Comparer des scénarios", "Chaque scénario relance "
                 + " → ".join(s.code for s in MODULES) + " sur les données de la session.")
-    names = [s.name for s in PRESETS]
+    # scenarios predefinis + scenarios ajoutes depuis la page Optimisation
+    scenarios = PRESETS + ss.custom_scenarios
+    names = [s.name for s in scenarios]
+    for key in ("w_chosen", "keep_chosen"):          # scenario qui n'existe plus
+        if key in ss:
+            ss[key] = [n for n in ss[key] if n in names]
     with st.container(border=True):
         c = st.columns([3, 1.3, 1], gap="medium", vertical_alignment="bottom")
         chosen = c[0].multiselect("Scénarios", names, format_func=scenario_label,
@@ -62,9 +69,23 @@ def page():
         c[1].selectbox("Référence", ref_options, format_func=scenario_label,
                        key=kept("ref", ref_options[0]))
         keep("chosen", "ref")
+        mine = [s.name for s in ss.custom_scenarios]
+        if mine:
+            c3 = st.columns([3, 1], vertical_alignment="center")
+            c3[0].caption("Vos scénarios (page Optimisation) : " + ", ".join(mine)
+                          + ". Ils restent jusqu'au rechargement de la page.")
+            if c3[1].button("Retirer vos scénarios", width="stretch"):
+                ss.custom_scenarios = []
+                st.rerun()
+        else:
+            st.caption("Pour comparer votre propre scénario : lancez-le sur la page Optimisation "
+                       "puis cliquez sur « Ajouter à la comparaison ».")
     if go:
         with st.spinner(f"Calcul de {len(chosen)} scénarios…"):
-            rows = [kpis(run(data, s)) for s in PRESETS if s.name in chosen]
+            sites = set(data.sites.site_id)
+            rows = [kpis(run(data, dataclasses.replace(       # sites en panne encore presents
+                s, closed_sites=[j for j in s.closed_sites if j in sites])))
+                for s in scenarios if s.name in chosen]
         ss.comparison, ss.comparison_data = pd.DataFrame(rows), data
 
     df = ss.comparison

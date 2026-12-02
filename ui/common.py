@@ -35,6 +35,7 @@ def init_session():
         "m4_curve_for": None,     # ... et le calcul auquel elle se rapporte
         "version": 0,             # change -> les editeurs de tables repartent des donnees
         "alone": {},              # resultats des pages « Modules » (un par module)
+        "custom_scenarios": [],   # scenarios ajoutes depuis Optimisation (page Comparer)
     }.items():
         ss.setdefault(key, value)
 

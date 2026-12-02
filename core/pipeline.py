@@ -35,6 +35,9 @@ class Scenario:
     fibre_cost_mult: float = 1.0   # variation du cout de la fibre
     closed_sites: list = field(default_factory=list)   # sites en panne
     protection: str = "qos"        # M4 : "qos", "full", "critical" ou "none"
+    # modules complementaires : valeurs qui remplacent celles de params.json, par module
+    # ex. {"m5": {"battery_kwh": 80}, "m6": {"workday_h": 6}, "m7": {"growth_pct": 25}}
+    options: dict = field(default_factory=dict)
 
 
 PRESETS = [
@@ -47,6 +50,9 @@ PRESETS = [
     Scenario("Protection totale", protection="full"),
     Scenario("Zones critiques seules", protection="critical"),
     Scenario("Sans protection", protection="none"),
+    Scenario("Batteries 80 kWh", options={"m5": {"battery_kwh": 80.0, "battery_kw": 20.0}}),
+    Scenario("Journee de 6 h", options={"m6": {"workday_h": 6.0}}),
+    Scenario("Croissance 25 %/an", options={"m7": {"growth_pct": 25.0}}),
 ]
 
 
@@ -92,9 +98,9 @@ def run(data, sc=Scenario()):
         res["error"] = res["m3"]["message"]
         return res
     res["m3_cuts"] = m3_under_cuts(data, res["m1"], net, res["m2"]["built"], sc.demand_mult)
-    res["m5"] = solve_m5(data, res["m1"], sc.demand_mult)
-    res["m6"] = solve_m6(data, res["m1"], res["m3"])
-    res["m7"] = solve_m7(data, res["m1"])
+    res["m5"] = solve_m5(data, res["m1"], sc.demand_mult, **sc.options.get("m5", {}))
+    res["m6"] = solve_m6(data, res["m1"], res["m3"], **sc.options.get("m6", {}))
+    res["m7"] = solve_m7(data, res["m1"], **sc.options.get("m7", {}))
     return res
 
 
